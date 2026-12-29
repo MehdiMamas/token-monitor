@@ -3505,7 +3505,7 @@ test('collector does not reuse a persisted anchor with a retired Qoder CN databa
   fs.writeFileSync(path.join(tmp, 'collector-anchor.json'), JSON.stringify({
     dateKey: initialCollector.localTodayKey(),
     calendarKey: initialCollector.collectionCalendarKey(),
-    sessionIdentityVersion: 4,
+    sessionIdentityVersion: 5,
     today: emptyPeriod(),
     month: oldQoderCnPeriod,
     allTime: oldQoderCnPeriod,

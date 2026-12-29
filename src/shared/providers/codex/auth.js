@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { hashKey } = require('../../hashKey');
 
 function hashAccountKey(seed) {
   const raw = String(seed || '').trim();
@@ -18,6 +19,14 @@ function codexAccountKey(email, providerAccountId) {
     return hashAccountKey(`${normalizedEmail}\0${normalizedProviderAccountId}`);
   }
   return hashAccountKey(normalizedProviderAccountId || normalizedEmail);
+}
+
+// The usage key of an account or workspace id proven by a rollout header. Limits
+// rows hash `email + workspace id` instead, because members share a workspace id,
+// so the two keys never compare equal: join them through the workspace id.
+function codexUsageAccountKey(providerAccountId) {
+  const id = typeof providerAccountId === 'string' ? normalizeWorkspaceId(providerAccountId) : '';
+  return id ? hashKey('codex', id) : '';
 }
 
 function normalizeEmail(value) {
@@ -251,6 +260,7 @@ function codexAuthIdentity(auth) {
 }
 
 module.exports = {
+  codexUsageAccountKey,
   codexManagedAccountIdentityKey,
   codexManagedAccountMatchesIdentity,
   preserveCodexManagedHydrationCollisions,

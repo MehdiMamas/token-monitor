@@ -172,6 +172,20 @@ function applyNativeSessionId(target, source) {
   } else target.nativeSessionId = id;
 }
 
+const conflictingAccounts = new WeakSet();
+// Which signed-in account a session belongs to, as a provider-scoped hash. Only
+// evidence in the session's own log sets it. Sources that name different
+// accounts leave the session unattributed instead of picking one.
+function applyAccountKey(target, source) {
+  const key = typeof source.accountKey === 'string' && /^sha256:[0-9a-f]{64}$/.test(source.accountKey)
+    ? source.accountKey : '';
+  if (!key || conflictingAccounts.has(target)) return;
+  if (target.accountKey && target.accountKey !== key) {
+    delete target.accountKey;
+    conflictingAccounts.add(target);
+  } else target.accountKey = key;
+}
+
 const conflictingT3Identities = new WeakSet();
 function t3ThreadIdValue(value) {
   return typeof value === 'string' && value.length <= 1024 && /^[a-z0-9][a-z0-9:%_.-]*$/i.test(value) ? value : '';
@@ -229,6 +243,8 @@ function stripSessionTextFromPeriod(period, { preserveSessionTitles = false } = 
     }
     const session = { ...value };
     for (const field of SESSION_TEXT_KEYS) delete session[field];
+    // Account attribution stays on the device that read the log.
+    delete session.accountKey;
     if (preserveSessionTitles && typeof value.title === 'string' && value.title) {
       session.title = normalizeSessionTitle(value.title);
     }
@@ -239,7 +255,8 @@ function stripSessionTextFromPeriod(period, { preserveSessionTitles = false } = 
 
 // Hub ingress is a trust boundary. Only explicitly permitted canonical titles
 // may survive; compatibility title fields, previews and messages never do.
-// Preserve non-text classification such as `sessionKind`.
+// Preserve non-text classification such as `sessionKind`, except the account key,
+// which is local to its device.
 function stripSessionTextFromDeviceRecord(record, { preserveSessionTitles = false } = {}) {
   if (!record || typeof record !== 'object') return record;
   const stripped = { ...record };
@@ -855,6 +872,7 @@ function mergeSession(target, source, now) {
   if (!target.title && source.title) target.title = normalizeSessionTitle(source.title);
   if (!target.sessionKind && source.sessionKind) target.sessionKind = normalizeSessionKind(source.sessionKind);
   applyNativeSessionId(target, source);
+  applyAccountKey(target, source);
   applyT3ThreadId(target, source);
   if (!target.parentSessionId && source.parentSessionId) {
     applyParentLink(target, source);
@@ -977,6 +995,7 @@ function normalizeSession(input, fallbackKey) {
   session.title = normalizeSessionTitle(input.title || input.sessionTitle || input.session_title);
   session.sessionKind = normalizeSessionKind(input.sessionKind || input.session_kind);
   applyNativeSessionId(session, input);
+  applyAccountKey(session, input);
   applyT3ThreadId(session, input);
   applyParentLink(session, input);
   if (client === 'codex' && input.usageSource === 'codex-dots-local') {

@@ -684,6 +684,7 @@ function propagateTodayProjects(today, periods, titleMetadata = {}) {
       // stays; one whose parent has no usage left there (its rollout was
       // deleted, say) yields to the fresh link when that one resolves.
       if (session.nativeSessionId) target.nativeSessionId = session.nativeSessionId;
+      if (session.accountKey) target.accountKey = session.accountKey;
       if (session.t3ThreadId && !target.t3ParentLink) copyT3Identity(target, session);
       if (titleMetadata.rejectedWorkBuddyParents?.has(key)) revokeWorkBuddyParent(target);
       const parentClient = session.parentClient || session.client;
@@ -770,7 +771,7 @@ function projectRetainedAntigravityTurns(today, periods, turns) {
 // Yesterday is a closed day: it takes a session's current title, project and
 // links, but its times, context and turn state stay those of that day.
 const PAST_DAY_IDENTITY_FIELDS = Object.freeze([
-  'title', 'projectId', 'projectLabel', 'sessionKind', 'nativeSessionId', 't3ThreadId', 't3ParentThreadId', 'parentSessionId', 'parentClient', 't3ParentLink'
+  'title', 'projectId', 'projectLabel', 'sessionKind', 'nativeSessionId', 'accountKey', 't3ThreadId', 't3ParentThreadId', 'parentSessionId', 'parentClient', 't3ParentLink'
 ]);
 
 function propagateIdentity(source, periods, titleMetadata) {
@@ -795,6 +796,7 @@ function copySessionLinks(source, target, { preserveRangeParents = false } = {})
   for (const [key, session] of Object.entries(target?.sessions || {})) {
     const resolved = source?.sessions?.[key];
     if (resolved?.nativeSessionId) session.nativeSessionId = resolved.nativeSessionId;
+    if (resolved?.accountKey) session.accountKey = resolved.accountKey;
     if (resolved?.t3ThreadId) copyT3Identity(session, resolved);
     if (resolved?.parentSessionId) {
       if (preserveRangeParents
@@ -2299,7 +2301,7 @@ function collectorAnchorTrust(saved, options = {}) {
 // valid, so a long-running session periodically rescans month/allTime
 // and picks up any changes that the delta-derivation might miss.
 const FULL_SCAN_INTERVAL_MS = 60 * 60 * 1000;
-const SESSION_IDENTITY_VERSION = 4;
+const SESSION_IDENTITY_VERSION = 5;
 
 // Ceiling on how long an unbroken run of watch events may keep deferring the
 // tick. Every event clears the pending debounce timer and re-arms a fresh one,

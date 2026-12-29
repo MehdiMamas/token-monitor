@@ -7,7 +7,7 @@ const { findCodexSessionFiles, codexSessionFile, codexHomeDir, codexSessionHomes
 const t3SessionMetadata = require('../../t3/sessionMetadata');
 const { expandHomePath, t3HomeDir, discoverT3DbPaths } = t3SessionMetadata;
 const { withTranscriptRead } = require('./transcript');
-const { nativeIdForFile } = require('./sessionIdentity');
+const { headerIdentityForFile } = require('./sessionIdentity');
 const { shouldReadSessionContext } = require('../../sessionContext');
 const { normalizeReasoningEffort } = require('../../sessionLive');
 const { normalizeLatestModel } = require('../../usage');
@@ -201,8 +201,8 @@ function filesForSessionIds(sessionIds, { home, deps }) {
 function resolveSessionIdentities(sessionIds, context) {
   const result = new Map();
   for (const [id, file] of filesForSessionIds(sessionIds, context)) {
-    const nativeId = nativeIdForFile(file);
-    if (nativeId) result.set(id, nativeId);
+    const { id: nativeSessionId, accountKey } = headerIdentityForFile(file);
+    if (nativeSessionId || accountKey) result.set(id, { nativeSessionId, accountKey });
   }
   return result;
 }
@@ -256,8 +256,9 @@ function resolveSessionMetadata(sessionIds, context) {
   // `fileSessionMetadata` has to run first for that reason.
   const decorate = (sessionId, filePath) => {
     const meta = context.fileSessionMetadata(sessionId, filePath, result.get(sessionId));
-    const nativeSessionId = nativeIdForFile(filePath);
+    const { id: nativeSessionId, accountKey } = headerIdentityForFile(filePath);
     if (nativeSessionId) meta.nativeSessionId = nativeSessionId;
+    if (accountKey) meta.accountKey = accountKey;
     // Explicitly clear legacy countdowns, including sessions outside the tail-read window.
     meta.promptCache = null;
     if (!shouldReadSessionContext(meta.lastUsedAt, context.now)) return meta;

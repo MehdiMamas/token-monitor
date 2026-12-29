@@ -551,12 +551,13 @@ function applyT3SessionParents(periods, home = os.homedir(), deps = {}, targets,
 // timestamps and live context must not be refreshed by this one-time pass.
 function applySessionIdentities(periods, home, deps = {}) {
   const sessions = Object.values(periods || {}).flatMap(period => Object.values(period?.sessions || {}));
-  const codexRows = sessions.filter(session => session.client === 'codex' && !session.nativeSessionId);
+  const codexRows = sessions.filter(session => session.client === 'codex' && !(session.nativeSessionId && session.accountKey));
   const ids = new Set(codexRows.map(session => session.sessionId));
-  const nativeIds = codexSession.resolveSessionIdentities(ids, { home, deps });
+  const identities = codexSession.resolveSessionIdentities(ids, { home, deps });
   for (const session of codexRows) {
-    const nativeId = nativeIds.get(session.sessionId);
-    if (nativeId) session.nativeSessionId = nativeId;
+    const identity = identities.get(session.sessionId);
+    if (identity?.nativeSessionId) session.nativeSessionId = identity.nativeSessionId;
+    if (identity?.accountKey) session.accountKey = identity.accountKey;
   }
   return deps.deferT3SessionParents || applyT3SessionParents(periods, home, deps);
 }
@@ -599,6 +600,7 @@ function applySessionMetadata(periods, home, deps = {}) {
       }
       if (meta.title) session.title = meta.title;
       if (session.client === 'codex' && meta.nativeSessionId) session.nativeSessionId = meta.nativeSessionId;
+      if (meta.accountKey) session.accountKey = meta.accountKey;
       // A catalog title is not evidence about transcript state or activity.
       if (meta.titleOnly === true) continue;
       if (meta.lastUsedAt && (!session.lastUsedAt || Date.parse(meta.lastUsedAt) > Date.parse(session.lastUsedAt))) session.lastUsedAt = meta.lastUsedAt;

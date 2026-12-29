@@ -939,7 +939,7 @@ for (const scenario of ['cross-client', 'antigravity', 'antigravity-disabled-ran
   const childKey = `${childClient}:${childId}`;
   const historyDir = path.join(home, '.codex', 'sessions');
   fs.mkdirSync(historyDir, { recursive: true });
-  fs.writeFileSync(path.join(historyDir, 'historical.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: native } }) + '\n');
+  fs.writeFileSync(path.join(historyDir, 'historical.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: native, creator_account_id: 'fixture-account' } }) + '\n');
   if (nativeChild) fs.writeFileSync(path.join(historyDir, `${childId}.jsonl`), JSON.stringify({ type: 'session_meta', payload: { id: childNative } }) + '\n');
   const dbPath = path.join(home, 't3.sqlite');
   const db = new DatabaseSync(dbPath);
@@ -1047,7 +1047,7 @@ for (const scenario of ['cross-client', 'antigravity', 'antigravity-disabled-ran
     assert.equal(updates[0].month.sessions[childKey].parentSessionId, undefined);
     assert.equal(updates[0].month.sessions[childKey].t3ThreadId, undefined, 'no partial T3 identity is applied');
     const failed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.equal(failed.sessionIdentityVersion, retryable ? 1 : 4);
+    assert.equal(failed.sessionIdentityVersion, retryable ? 1 : 5);
     assert.equal(failed.month.sessions[childKey].parentSessionId, undefined);
     assert.equal(failed.month.totalTokens, 40);
     assert.equal(failed.fullScanAt, capturedAt);
@@ -1076,11 +1076,16 @@ for (const scenario of ['cross-client', 'antigravity', 'antigravity-disabled-ran
   assert.equal(relationReads, unavailable ? 0 : scenario === 'locked' ? 1 : scenario === 'partial' ? 3 : 2, 'one lookup per eligible tick');
   assert.equal(resolved.includes('historical'), false, 'migration only reads identity headers, never full historical metadata');
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.equal(saved.sessionIdentityVersion, 4);
+  assert.equal(saved.sessionIdentityVersion, 5);
   assert.equal(saved.fullScanAt, capturedAt, 'metadata migration does not pretend to be a new full scan');
   assert.equal(saved.today.totalTokens, 10, 'frozen delta baseline is retained');
   assert.equal(saved.month.totalTokens, 40);
   assert.equal(saved.month.sessions['codex:historical'].nativeSessionId, native);
+  const { codexUsageAccountKey } = require('../../src/shared/providers/codex/auth');
+  for (const summary of [saved, updates.at(-1)]) {
+    assert.equal(summary.month.sessions['codex:historical'].accountKey, codexUsageAccountKey('fixture-account'), 'older anchors and watch ticks keep the proven account');
+    assert.equal(summary.month.sessions['codex:today'].accountKey, undefined);
+  }
   assert.equal(saved.month.sessions['codex:historical'].t3ThreadId, unavailable ? undefined : 'app-thread');
   assert.equal(saved.month.sessions[childKey].t3ThreadId, unavailable ? undefined : 'devin-app', 'version-one anchors receive the child app identity');
   if (antigravityChild) {
