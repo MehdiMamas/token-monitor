@@ -376,6 +376,23 @@ test('runtime control wrappers do not delegate after stop', async () => {
   assert.deepEqual(calls, [['usageStop'], ['limitsStop']]);
 });
 
+test('window reads wait for the first scan of the current usage runtime', async () => {
+  let publish;
+  const { runtime } = harness({
+    createUsageRuntime(options, handle) {
+      publish = () => options.onUpdate({ today: {} }, 'startup');
+      handle.readUsageSince = async (request) => request;
+      return handle;
+    }
+  });
+  const request = { client: 'codex' };
+  assert.equal(await runtime.readUsageSince(request), null);
+  publish();
+  assert.equal(await runtime.readUsageSince(request), request);
+  runtime.stop();
+  assert.equal(await runtime.readUsageSince(request), null);
+});
+
 test('Dots visibility delegates to the active producer without stopping it', async () => {
   const { runtime, calls, usageOptionsHistory } = harness({
     createUsageRuntime(_options, handle) {

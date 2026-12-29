@@ -9,9 +9,9 @@
 // and windows that is a visible stall every few seconds while an AI client is
 // writing. A usage host runs the same collector and transform on a worker
 // thread instead and implements the usage runtime contract for the owner:
-// tick, refreshClient, stop, whenIdle and getDiagnostics, with onUpdate,
-// onPreview, onError, logger and onDiagnosticEvent called from what the worker
-// reports.
+// tick, refreshClient, readUsageSince, stop, whenIdle and getDiagnostics, with
+// onUpdate, onPreview, onError, logger and onDiagnosticEvent called from what the
+// worker reports.
 //
 // Summaries arrive already transformed. The worker owns the session archive as
 // its writer, so the owner's own transform must not capture them again; the
@@ -318,6 +318,7 @@ function createUsageHostCoordinator(deps = {}) {
         workerData.options.codexDotsVisible = visible !== false;
         return call('setCodexDotsVisible', [visible]);
       },
+      readUsageSince: (request) => call('readUsageSince', [request]),
       tick: (reason = 'manual', tickOptions = {}) => call('tick', [reason, tickOptions]),
       // Synchronous like the collector's stop(): nothing this runtime reports
       // afterwards reaches the owner as a live update, because the device runtime

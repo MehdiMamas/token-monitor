@@ -92,6 +92,7 @@ const {
   projectPathFromJsonl,
   sessionMetadataMap
 } = require('./sessionMetadata');
+const { summarizeWindowPeriod } = require('./limits/windowUsage');
 const { kimiWorkSessionsRoots } = require('./providers/kimi/sessionMetadata');
 const { activityBaseline } = require('./usage/activityBaseline');
 const { sessionActivityProvidersFor, refreshSessionActivity } = require('./sessionActivityRegistry');
@@ -2373,6 +2374,7 @@ function startCollector(options) {
   };
   let tickInFlight = false;
   let idleWaiters = [];
+  let usageSinceRead = null;
   let tickPending = false;
   let pendingForceHistory = false;
   let pendingRefreshTodayHistory = false;
@@ -3453,6 +3455,11 @@ function startCollector(options) {
       if (cursorFullScanFailed || !result) return false;
       return tickOptions.reportHistoryOutcome ? { ok: true, historyFailed: result.historyFailed } : true;
     };
+    // One scan at a time: a window read in progress finishes first.
+    while (usageSinceRead) {
+      await usageSinceRead;
+      if (stopped || runtimeSignal.aborted) return false;
+    }
     if (tickInFlight) {
       tickPending = true;
       pendingForceHistory = pendingForceHistory || Boolean(tickOptions.forceHistory);
@@ -3996,6 +4003,8 @@ function startCollector(options) {
     if (startBarrier) return Promise.resolve(startBarrier).then(() => whenIdle());
     // The waiting tick resumes and enters tickInFlight before this continuation asks again.
     if (cursorRestartRead) return cursorRestartRead.then(() => whenIdle());
+    // A tick that waited for this read resumes before this continuation asks again.
+    if (usageSinceRead) return usageSinceRead.then(() => whenIdle());
     const usageIdle = !tickInFlight ? Promise.resolve() : new Promise((resolve) => idleWaiters.push(resolve));
     return usageIdle.then(() => activityUpdate).then(() => stopped
       ? Promise.all([anchorWrites, wslRefresh?.whenIdle(), pricingRefresher?.whenIdle(), codexLocalSource?.whenIdle(), cursorSource?.whenIdle(), ampImport?.promise])
@@ -4133,8 +4142,43 @@ function startCollector(options) {
     });
   }
 
+  // What one client used from `since` on, counted in `timeZone`, for the limit
+  // window line. It borrows the scan lane between ticks and touches no anchor,
+  // record or publication. Local sources only: neither WSL nor Dots.
+  async function readUsageSince({ client, timeZone, since } = {}) {
+    const normalized = normalizeClientsCsv(client);
+    if (!trackedClients.has(normalized)) return null;
+    while (!stopped && (startBarrier || tickInFlight || usageSinceRead)) {
+      await (startBarrier || usageSinceRead || new Promise((resolve) => idleWaiters.push(resolve)));
+    }
+    if (stopped) return null;
+    const read = (async () => {
+      const json = await (options.runTokscale || runTokscale)({
+        clients: normalized,
+        flags: ['--since', since],
+        timeZone,
+        commandTimeoutMs: allTimeScanTimeoutMs(options),
+        signal: runtimeSignal,
+        workspaces: false,
+        offlinePricing: options.offlinePricing,
+        customScanPaths: options.customScanPaths,
+        homeDir: options.homeDir,
+        terminationOptions: options.subprocessTerminationOptions
+      });
+      const { period } = extractUsageBundleFromTokscale(json, { partitions: false });
+      applySessionIdentities({ period }, options.homeDir || os.homedir(), {
+        ...options.sessionMetadataDeps, deferT3SessionParents: true
+      });
+      return summarizeWindowPeriod(period, normalized);
+    })();
+    const settled = read.catch(() => {}).then(() => { usageSinceRead = null; });
+    usageSinceRead = settled;
+    return read;
+  }
+
   return {
     getDiagnostics,
+    readUsageSince,
     refreshClient,
     setCodexDotsVisible(visible) {
       if (stopped) return Promise.resolve(false);

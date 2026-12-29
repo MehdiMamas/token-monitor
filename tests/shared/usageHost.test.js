@@ -425,6 +425,7 @@ test('round trip through a real worker thread: transform, archive capture and st
   const failure = events.find(([kind]) => kind === 'error');
   assert.equal(failure[1].message, 'scripted failure');
   await assert.rejects(runtime.refreshClient('nope'), TypeError);
+  assert.deepEqual(await runtime.readUsageSince({ client: 'codex' }), { request: { client: 'codex' } });
 
   runtime.stop();
   await runtime.whenIdle();

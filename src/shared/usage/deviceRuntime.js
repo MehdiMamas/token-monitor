@@ -233,6 +233,10 @@ function createDeviceRuntime(options = {}, deps = {}) {
     hasCurrentUsage: () => active && updatedGeneration === usageGeneration,
     hasCurrentHistory: () => active && historyGeneration === usageGeneration,
     reconfigureUsage,
+    // Waits for the first scan instead of holding it up.
+    readUsageSince: (request) => active && updatedGeneration === usageGeneration
+      ? Promise.resolve(usageRuntime.readUsageSince?.(request) ?? null)
+      : Promise.resolve(null),
     setCodexDotsVisible: (visible) => {
       if (!active) return Promise.resolve(false);
       activeUsageOptions = { ...activeUsageOptions, codexDotsVisible: visible !== false };

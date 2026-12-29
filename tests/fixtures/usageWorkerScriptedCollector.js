@@ -76,6 +76,7 @@ collector.startCollector = (options) => {
       if (clientId !== 'codex') throw new TypeError(`Unsupported targeted usage client: ${clientId}`);
       return Promise.resolve(true);
     },
+    readUsageSince: (request) => Promise.resolve({ request }),
     stop() { stopped = true; },
     whenIdle: () => Promise.resolve(),
     getDiagnostics() {
