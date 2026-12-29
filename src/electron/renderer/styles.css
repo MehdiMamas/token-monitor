@@ -8619,6 +8619,7 @@ html.native-liquid-glass .view-switcher-menu-item { border-radius: 9px; }
 .view-icon-device { -webkit-mask-image: url("icons/views/device.svg"); mask-image: url("icons/views/device.svg"); }
 .view-icon-model { -webkit-mask-image: url("icons/views/model.svg"); mask-image: url("icons/views/model.svg"); }
 .view-icon-project { -webkit-mask-image: url("icons/views/project.svg"); mask-image: url("icons/views/project.svg"); }
+.view-icon-account { -webkit-mask-image: url("icons/views/account.svg"); mask-image: url("icons/views/account.svg"); }
 .view-icon-session { -webkit-mask-image: url("icons/views/session.svg"); mask-image: url("icons/views/session.svg"); }
 
 .row-icon-project { -webkit-mask-image: url("icons/views/project-row.svg"); mask-image: url("icons/views/project-row.svg"); }

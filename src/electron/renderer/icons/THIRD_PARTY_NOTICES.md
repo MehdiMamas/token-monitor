@@ -59,6 +59,7 @@ Sources:
   - views/trends.svg: chart-no-axes-combined
   - views/model.svg: atom
   - views/tool.svg: bot
+  - views/account.svg: user-round
   - views/status.svg: activity
   - devices/laptop.svg: laptop
   - devices/server.svg: server

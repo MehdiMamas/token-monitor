@@ -58,6 +58,9 @@ function attachLocalNativeViews(stats, localDevice) {
   // The tray's recent provider is a local-only presentation projection. Build
   // it here, before the renderer sees cross-device aggregate sessions, and
   // never add it to the device record or Hub payload.
+  // The same pass over the sessions says whether the account view has anything
+  // to show, before the renderer has loaded the all-time list.
+  stats.usageAccountsAvailable = false;
   const activity = pickRecentUsageActivity({
     periods: localDevice?.periods || {
       today: localDevice?.today,
@@ -65,7 +68,7 @@ function attachLocalNativeViews(stats, localDevice) {
       allTime: localDevice?.allTime
     },
     nativeSessions: localDevice?.nativeSessions
-  });
+  }, (session) => { if (session?.accountKey) stats.usageAccountsAvailable = true; });
   if (activity) stats.localRecentUsageActivity = activity;
   return stats;
 }

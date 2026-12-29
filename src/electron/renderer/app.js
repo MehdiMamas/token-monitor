@@ -84,7 +84,7 @@ function iconKindFor(rowData, breakdown) {
       ? { kind: 'icon', iconClass: `row-icon-${vendor} model-icon` }
       : { kind: 'icon', iconClass: 'row-icon-token-monitor' };
   }
-  if (breakdown === 'session') {
+  if (breakdown === 'session' || breakdown === 'account') {
     return rowData.client && clientsWithIcon.has(rowData.client)
       ? { kind: 'icon', iconClass: `row-icon-${rowData.client}` }
       : { kind: 'dot' };
@@ -213,6 +213,7 @@ const deviceIconsApi = window.TokenMonitorDeviceIcons;
 const toolDetailsApi = window.TokenMonitorToolDetails;
 const usageAttributionRowsApi = window.TokenMonitorUsageAttributionRows;
 const projectRowsApi = window.TokenMonitorProjectRows;
+const accountRowsApi = window.TokenMonitorAccountRows;
 const sessionDetailApi = window.TokenMonitorSessionDetail;
 const windowShortcutApi = window.TokenMonitorWindowShortcut;
 const LIMIT_REFRESH_OPTIONS = [60000, 120000, 300000, 900000, 1800000];
@@ -274,13 +275,14 @@ const LIMIT_CAPABILITY_TAG_KEYS = {
 };
 const deviceAccent = '#73bdf5';
 const deviceStaleColor = '#8c97a7';
-const baseBreakdownOrder = ['tool', 'device', 'model', 'project', 'session'];
+const baseBreakdownOrder = ['tool', 'device', 'model', 'project', 'account', 'session'];
 const VIEW_DISPLAY_OPTIONS = [
   { id: 'home', labelKey: 'views.home' },
   { id: 'limits', labelKey: 'views.limits' },
   { id: 'tool', labelKey: 'views.tool' },
   { id: 'model', labelKey: 'views.model' },
   { id: 'project', labelKey: 'views.project' },
+  { id: 'account', labelKey: 'views.account' },
   { id: 'session', labelKey: 'views.session' },
   { id: 'device', labelKey: 'views.device' },
   { id: 'trends', labelKey: 'views.trends' },
@@ -319,6 +321,7 @@ const VIEW_ICON_CLASSES = {
   device: 'view-icon-device',
   model: 'view-icon-model',
   project: 'view-icon-project',
+  account: 'view-icon-account',
   session: 'view-icon-session',
   limits: 'view-icon-limits',
   trends: 'view-icon-trends',
@@ -1039,7 +1042,8 @@ function limitsRefreshSummaryLabel(settings) {
 
 // The saved order covers every view; only the settings lists leave out one that is turned off.
 function viewDisplayOptions() {
-  return VIEW_DISPLAY_OPTIONS.filter(({ id }) => id !== 'leaderboard' || state.appInfo?.leaderboardAvailable);
+  return VIEW_DISPLAY_OPTIONS.filter(({ id }) => (id !== 'leaderboard' || state.appInfo?.leaderboardAvailable)
+    && (id !== 'account' || accountViewAvailable()));
 }
 
 function viewsSummary() {
@@ -1211,7 +1215,7 @@ function refreshDetailTokenViews() {
     restoreDetailTokenFocus(focusAnchor);
     return;
   }
-  if (state.stats && ['tool', 'model', 'project', 'device', 'session'].includes(state.breakdown)) {
+  if (state.stats && ['tool', 'model', 'project', 'account', 'device', 'session'].includes(state.breakdown)) {
     render();
     restoreDetailTokenFocus(focusAnchor);
   }
@@ -3771,11 +3775,47 @@ function projectRowsForPeriod(period, stats = state.stats) {
   });
 }
 
+// A usage key proves the workspace a session ran in, not which member ran it, so
+// a named workspace is shown by its own name and never by a member's address.
+function usageAccountLabel(key, client) {
+  const accounts = state.settings?.codexManagedAccounts || [];
+  const matches = accounts.filter((account) => account.usageAccountKey === key);
+  if (matches.length === 1 && matches[0].workspaceKind === 'personal') {
+    const [account] = accountIdentityApi.withAccountDisplayNames([{ ...matches[0], provider: 'codex' }], state.settings);
+    const label = account.accountDisplayName || accountIdentityApi.codexAccountDisplayLabel(account, accounts, {
+      maskEmail: state.settings?.maskLimitAccountEmails === true,
+      personalWorkspaceLabel: t('settings.codex.personalWorkspace')
+    });
+    if (label) return label;
+  }
+  const workspace = matches.find((account) => account.workspaceLabel)?.workspaceLabel;
+  return workspace || `${clientLabels[client] || client} · ${accountRowsApi.accountTag(key)}`;
+}
+
+function accountRowsForPeriod(period) {
+  return accountRowsApi.accountRowsForPeriod(period, {
+    accountLabel: usageAccountLabel,
+    accountColor: (key) => stableColor(key, fallbackModelColors),
+    modelColor,
+    clientColors,
+    clientLabels,
+    unknownAccountLabel: t('accounts.unknown'),
+    unknownClientLabel: t('projects.unknownTool'),
+    unknownModelLabel: t('projects.unknownModel')
+  });
+}
+
+// The first stats decide it. Until then a restored account view is kept.
+function accountViewAvailable() {
+  return state.stats ? state.stats.usageAccountsAvailable === true : state.breakdown === 'account';
+}
+
 function rowsForPeriod(period) {
   if (state.breakdown === 'device') return deviceRowsForPeriod();
   if (state.breakdown === 'model') return modelRowsForPeriod(period);
   if (state.breakdown === 'session') return sessionRowsForPeriod(period);
   if (state.breakdown === 'project') return projectRowsForPeriod(period);
+  if (state.breakdown === 'account') return accountRowsForPeriod(period);
   return toolRowsForPeriod(period);
 }
 
@@ -3797,6 +3837,7 @@ function availableBreakdownIds() {
   const order = ['home', baseBreakdownOrder[0], 'status', 'trends', 'subscriptions', ...baseBreakdownOrder.slice(1)];
   let available = state.settings?.historyEnabled === false ? order.filter((id) => id !== 'trends') : order;
   if (state.settings?.projectsEnabled === false) available = available.filter((id) => id !== 'project');
+  if (!accountViewAvailable()) available = available.filter((id) => id !== 'account');
   if (state.appInfo?.leaderboardAvailable) available = [...available, 'leaderboard'];
   return [...(limitViewAvailable() ? [...available, 'limits'] : available), ...pluginPageOptions().map(page => page.id)];
 }
@@ -6958,6 +6999,8 @@ async function warmFixedPeriodHistory(options = {}) {
 }
 
 function fixedPeriodMessageKey(snapshot, breakdown = '') {
+  // Account rows are read from the session list, so they wait on it too.
+  if (breakdown === 'account') breakdown = 'session';
   if (state.syncedFixedPeriod?.pending && state.syncedFixedPeriod.key === syncedFixedPeriodKey()
     && (snapshot?.status !== 'ready' || breakdown === 'session' || breakdown === 'project')) {
     return breakdown === 'session' ? 'periodRange.sessionLoading'
@@ -8792,7 +8835,7 @@ function renderAppContent({ fromSearch = false } = {}) {
   let messageKey = '';
   if (waitingForList) {
     const loading = allTimeSessions.loading();
-    messageKey = state.breakdown === 'session'
+    messageKey = state.breakdown !== 'project'
       ? (loading ? 'periodRange.sessionLoading' : 'periodRange.sessionUnavailable')
       : (loading ? 'periodRange.projectLoading' : 'periodRange.projectUnavailable');
   } else if (periodHeld && !PERIOD_INDEPENDENT_VIEWS.has(state.breakdown)) {
@@ -11801,6 +11844,7 @@ function disabledViewIds() {
   const ids = [];
   if (state.settings?.historyEnabled === false) ids.push('trends');
   if (state.settings?.projectsEnabled === false) ids.push('project');
+  if (!accountViewAvailable()) ids.push('account');
   if (!limitViewAvailable()) ids.push('limits');
   if (!state.appInfo?.leaderboardAvailable) ids.push('leaderboard');
   return ids;
@@ -17566,11 +17610,11 @@ const statsRenderScheduler = statsRenderSchedulerApi.createStatsRenderScheduler(
     void recapInvite.consider();
   }
 });
-// Only TOTAL sessions and projects need the full history.
+// Only TOTAL sessions, projects and accounts need the full history.
 // Settings' archived count is counted in main (requestArchivedSessionCount), and
 // bot identity arrives in a compact snapshot projection; neither needs the list.
 function allTimeSessionsNeeded() {
-  return state.period === 'allTime' && (state.breakdown === 'session' || state.breakdown === 'project');
+  return state.period === 'allTime' && ['session', 'project', 'account'].includes(state.breakdown);
 }
 const allTimeSessions = allTimeSessionsApi.createAllTimeSessionsLoader({
   fetchSessions: (snapshotId) => window.tokenMonitor.getAllTimeSessions(snapshotId),

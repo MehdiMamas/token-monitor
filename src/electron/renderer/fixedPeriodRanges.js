@@ -763,7 +763,7 @@
 
   function supportsBreakdown(selection, breakdown, options = {}) {
     if (!isDerived(selection)) return true;
-    if (breakdown === 'session' || breakdown === 'project') return options.native === true;
+    if (['session', 'project', 'account'].includes(breakdown)) return options.native === true;
     if (breakdown === 'device') return options.deviceRowsAvailable === true;
     return true;
   }

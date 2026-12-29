@@ -114,11 +114,14 @@
     return Number.isFinite(timestamp) ? timestamp : 0;
   }
 
-  function pickRecentUsageActivity(stats) {
+  // `onSession` lets a caller read more from this pass: the all-time list is too
+  // long to scan twice on every update.
+  function pickRecentUsageActivity(stats, onSession = null) {
     let latest = null;
     const considerSessions = (sessions, source) => {
       for (const key of Object.keys(sessions || {})) {
         const session = sessions[key];
+        onSession?.(session);
         const client = normalizedProviderId(session?.client);
         if (!client || (source === 'native' && reasonixGuard.isReasonixSyntheticSession(session, key))) continue;
         const lastUsedMs = usageSessionActivityTimestampMs(session, source);

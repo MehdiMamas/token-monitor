@@ -379,6 +379,7 @@ test('unavailable Limits does not let the last visible view be hidden', () => {
     effectiveViewDisplayOrderValue: () => 'home,limits,status',
     hiddenViewSet: () => new Set(['status']),
     limitViewAvailable: () => false,
+    accountViewAvailable: () => false,
     createMainViewRow: ({ id }) => id,
     renderMainViewInspector: ({ id }, flags) => inspectors.push([id, flags.lastVisible, flags.unavailable])
   };

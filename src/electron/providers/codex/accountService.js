@@ -1,7 +1,7 @@
 'use strict';
 
 const { normalizeWorkspaceId, listCodexWorkspaces } = require('../../../shared/providers/codex/workspaces');
-const { codexManagedAccountIdentityKey, upgradeCodexManagedAccountIdentity, codexAuthIdentity, preserveCodexManagedHydrationCollisions, codexManagedAccountMatchesIdentity, hashAccountKey, codexAccountKey } = require('../../../shared/providers/codex/auth');
+const { codexManagedAccountIdentityKey, upgradeCodexManagedAccountIdentity, codexAuthIdentity, preserveCodexManagedHydrationCollisions, codexManagedAccountMatchesIdentity, hashAccountKey, codexAccountKey, codexUsageAccountKey } = require('../../../shared/providers/codex/auth');
 const path = require('node:path');
 const { readRegularFileNoFollow } = require('../../../shared/credentialStore');
 const fs = require('node:fs');
@@ -277,6 +277,7 @@ function createCodexAccountService(deps) {
       accountKey,
       accountLabel,
       workspaceAccountId,
+      usageAccountKey: codexUsageAccountKey(workspaceAccountId),
       workspaceLabel,
       workspaceKind,
       addedAt,
