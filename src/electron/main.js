@@ -3320,9 +3320,11 @@ const limitWindowUsageReader = createWindowUsageReader({
     const { allTime } = lastCollectedDevice || {};
     if (settings?.limitsEnabled === false || !allTime || !deviceRuntimeHandle?.hasCurrentUsage()) return null;
     return {
+      // Claude transcripts name both ids its limits key hashes, so that key is
+      // the usage key. A Codex log names the workspace only and needs a join.
       usageAccountKey: (provider, accountKey) => provider === 'codex'
         ? codexAccountService().codexUsageAccountKeyForLimits(accountKey)
-        : '',
+        : provider === 'claude' ? accountKey : '',
       hasUsage: (provider, usageAccountKey) => Object.values(allTime.sessions || {})
         .some((session) => session.client === provider && session.accountKey === usageAccountKey),
       revision: (provider) => JSON.stringify([allTime.clients?.[provider], allTime.clientCosts?.[provider]])

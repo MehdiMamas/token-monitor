@@ -99,6 +99,18 @@ test('Codex windows show what this computer used only when it is known', () => {
   assert.deepEqual(asked, [['one', 'session'], ['one', 'weekly'], ['one', 'billing']], 'extra pools have their own limit');
 });
 
+test('Claude shows usage in the session and all-models weekly, not in a model-scoped one', () => {
+  const asked = [];
+  const view = fixture(createView, {}, { windowUsageText: (provider, window) => {
+    asked.push([window.kind, window.label || '']);
+    return 'At least 45M tokens';
+  } });
+  const record = records('claude')[1];
+  record.windows = [record.windows[0], record.windows[1], { ...record.windows[1], label: 'Model only' }];
+  view.renderProviderWindows(record, '#fff');
+  assert.deepEqual(asked, [['session', ''], ['weekly', '']]);
+});
+
 test('provider groups preserve identity, order, and shared frames', () => {
   const view = fixture(createView);
   for (const id of ['mimo', 'minimax', 'codex', 'workbuddy', 'thirdparty', 'muse']) {

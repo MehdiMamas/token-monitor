@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory;
   if (root) (root.TokenMonitorProviderWindows ||= {}).claude = factory;
 })(/** @type {any} */ (typeof window !== 'undefined' ? window : globalThis), /** @param {Record<string, any>} deps */ function createWindows(deps) {
-  const { windowForKind, limitWindowNode, providerWindowLabel, windowsForKind, spendWindow, providerWindowText, tagUsageItem, formatDuration, expiryDateLabel, resetCreditsNode, optionalFiniteNumber, formatMoney, settings, limitNoteRowNode } = deps;
+  const { windowForKind, limitWindowNode, appendWindowUsage, providerWindowLabel, windowsForKind, spendWindow, providerWindowText, tagUsageItem, formatDuration, expiryDateLabel, resetCreditsNode, optionalFiniteNumber, formatMoney, settings, limitNoteRowNode } = deps;
 
   /** @param {any} provider @param {any} color @param {any} windows @returns {any} */ function renderWindows(provider, color, windows) {
     // Claude usually shows session + one all-models weekly, but can carry a second
@@ -14,13 +14,19 @@
     // weekly the response actually has, and nothing when a bucket is absent — no
     // empty placeholder — so the scoped bar appears only while the promo is live.
     const session = windowForKind(provider, 'session');
-    if (session) windows.append(limitWindowNode(providerWindowLabel(provider, session), session, color, 0.95));
+    if (session) {
+      const node = limitWindowNode(providerWindowLabel(provider, session), session, color, 0.95);
+      appendWindowUsage(node, provider, session);
+      windows.append(node);
+    }
     for (const weekly of windowsForKind(provider, 'weekly')) {
       const node = limitWindowNode(providerWindowLabel(provider, weekly), weekly, color, 0.68);
       // The all-models weekly pairs with Session in the two-column grid; a
       // model-scoped weekly (the "Fable only" promo cap) has no partner, so span
       // the full row instead of leaving a half-empty cell.
       if (weekly.label) node.classList.add('limit-window-wide');
+      // The figure counts every model, so it only describes the all-models weekly.
+      else appendWindowUsage(node, provider, weekly);
       windows.append(node);
     }
     // Usage credits: "$2.35 / $20.00" with a meter when a monthly spend limit is
