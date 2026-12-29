@@ -49,6 +49,7 @@ const { createLimitsCliEnvironment } = require('./limits/cliEnvironment');
 const { createLimitsHistoryStore } = require('./limits/historyStore');
 const { historyRowKey } = require('./limits/historyIdentity');
 const { createLimitsHistoryController } = require('./limits/historyController');
+const { createWindowUsageReader } = require('./limits/windowUsageReader');
 const { LIMIT_PROVIDER_CATALOG: historyProviderCatalog } = require('../shared/limits/providers');
 const { isLimitWindowHidden: historyWindowHidden } = require('../shared/limits/usageItems');
 const { maskEmailAddress: historyMaskEmail, withAccountDisplayNames } = require('./renderer/accountIdentity');
@@ -3311,6 +3312,24 @@ function activateDeviceRuntime(runtime, usageOptions) {
   drainPendingUsageClientRefreshes(runtime);
   leaderboard?.historyChanged();
 }
+
+// Limit rows join to this device's own scan only, and the answer goes to the
+// renderer alone: it never enters a device record, an export or a sync upload.
+const limitWindowUsageReader = createWindowUsageReader({
+  context() {
+    const { allTime } = lastCollectedDevice || {};
+    if (settings?.limitsEnabled === false || !allTime || !deviceRuntimeHandle?.hasCurrentUsage()) return null;
+    return {
+      usageAccountKey: (provider, accountKey) => provider === 'codex'
+        ? codexAccountService().codexUsageAccountKeyForLimits(accountKey)
+        : '',
+      hasUsage: (provider, usageAccountKey) => Object.values(allTime.sessions || {})
+        .some((session) => session.client === provider && session.accountKey === usageAccountKey),
+      revision: (provider) => JSON.stringify([allTime.clients?.[provider], allTime.clientCosts?.[provider]])
+    };
+  },
+  readUsage: (request) => deviceRuntimeHandle?.readUsageSince(request) ?? Promise.resolve(null)
+});
 
 async function stopIcloudRuntime() {
   // The hub-mode generation changes for mode switches, but a sink-only restart
@@ -8612,6 +8631,7 @@ app.whenReady().then(() => {
   // own refresh button also names its account, which narrows the probe to that
   // account where the provider supports it.
   ipcMain.handle('limits:probes', settingsLimitState);
+  ipcMain.handle('limits:windowUsage', (_event, rows) => limitWindowUsageReader.read(rows));
   ipcMain.handle('limits:refresh', (_event, providerId, account) => refreshLimitProvider(providerId, account));
   registerProviderAccountIpc(ipcMain, {
     cursor: cursorAccountService,

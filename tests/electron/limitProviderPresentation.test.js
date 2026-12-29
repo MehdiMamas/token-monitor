@@ -2815,7 +2815,7 @@ test('main limits cache reuses unchanged data and repaints when token units chan
   const context = vm.createContext({
     state,
     window: { TokenMonitorAccountSlotsPanel: require('../../src/electron/renderer/limits/accountSlotsPanel') },
-    pluginBridge: null, syncPluginLimitsDemand() {},
+    pluginBridge: null, syncPluginLimitsDemand() {}, refreshLimitWindowUsage() {},
     Date: class extends Date { static now() { return 1793512800000; } },
     els: { limitsPanel: { children: [], replaceChildren(...nodes) { this.children = nodes; paints++; } } },
     currentLocale: () => 'zh-TW',

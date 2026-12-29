@@ -279,6 +279,7 @@ test('Limits starts with skeletons in both modes and replaces them as quota data
     codexAccountControl: { deferRender: () => false, stateSignature: () => [] },
     enabledLimitProviderSet: () => new Set(['codex']),
     syncPluginLimitsDemand() {},
+    refreshLimitWindowUsage() {},
     desktopLimitRecords: () => state.stats?.limits?.providers ?? [],
     desktopLimitProviders: () => [{ id: 'codex', label: 'Codex' }],
     providersByLimitProviderId: records => new Map(records.map(record => [record.provider, [record]])),

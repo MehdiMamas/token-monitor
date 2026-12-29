@@ -16,7 +16,7 @@ function snapshot(node) {
     children: (node.children || []).map(snapshot) };
 }
 
-function fixture(createLimitWindowsView, appearance = {}) {
+function fixture(createLimitWindowsView, appearance = {}, extra = {}) {
   const balance = require('../../src/shared/limits/balanceDisplay');
   const labels = require('../../src/shared/limits/windowLabels');
   const document = { createElement: tag => new Element(tag), createTextNode: text => {
@@ -42,7 +42,7 @@ function fixture(createLimitWindowsView, appearance = {}) {
     hasMark: () => true, formatAgo: String, openExternal() {},
     subscriptionApi: require('../../src/shared/subscriptionDisplay'),
     subscriptionText: require('../../src/shared/subscriptionText'), currencyApi: require('../../src/shared/currency'),
-    formatCost: String, subscriptions: () => [], subscriptionAccounts: () => appearance.accounts || [], monthClientCosts: () => ({})
+    formatCost: String, subscriptions: () => [], subscriptionAccounts: () => appearance.accounts || [], monthClientCosts: () => ({}), ...extra
   });
 }
 const createView = require('../../src/electron/renderer/limits/windowsView').createLimitWindowsView;
@@ -83,6 +83,20 @@ test('all provider cards render retained records without changing their input', 
       assert.equal(JSON.stringify(record), before, id);
     }
   }
+});
+
+test('Codex windows show what this computer used only when it is known', () => {
+  const asked = [];
+  const view = fixture(createView, {}, { windowUsageText: (provider, window) => {
+    asked.push([provider.accountKey, window.kind]);
+    return window.kind === 'weekly' ? 'At least 45M tokens' : '';
+  } });
+  const record = records('codex')[1];
+  record.windows.push({ ...record.windows[0], additional: true, label: 'Extra pool' });
+  const lines = view.renderProviderWindows(record, '#fff').children
+    .map(row => row.children.filter(child => child.className === 'limit-window-usage').map(child => child.textContent));
+  assert.deepEqual(lines, [[], ['At least 45M tokens'], [], []]);
+  assert.deepEqual(asked, [['one', 'session'], ['one', 'weekly'], ['one', 'billing']], 'extra pools have their own limit');
 });
 
 test('provider groups preserve identity, order, and shared frames', () => {

@@ -146,11 +146,16 @@
       // refresh limits puts a button on each row's "Updated" line. `probes()` is
       // the limits runtime's probes in flight, so a refresh the user did not
       // start spins the row too. A surface without one draws no button.
-      accountRefresh = null
+      accountRefresh = null,
+      // `(provider, window) => text` — what this computer used since the window
+      // started, or '' when that is not known. Main answers only the widget's
+      // Limits page; a surface without the reader draws no line.
+      windowUsageText = null
     } = deps;
     const document = deps.document || globalThis.document;
     const windowOwners = ownerRegistry.createOwners({
       accountIdentity,
+      appendWindowUsage,
       codexAccounts,
       compactTokenThreshold,
       creditsAmount,
@@ -670,6 +675,15 @@
     // Rows drawn straight from a payload window name their own item; callers
     // that draw from a synthesized or relabelled window retag the row.
     return tagUsageItem(item, usageItems.limitUsageItemId(window), name.textContent);
+  }
+
+  function appendWindowUsage(node, provider, window) {
+    const text = windowUsageText?.(provider, window);
+    if (!text) return;
+    const line = document.createElement('div');
+    line.className = 'limit-window-usage';
+    line.textContent = text;
+    node.append(line);
   }
 
   function quotaDetailEntries(rows) {

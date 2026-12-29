@@ -4827,6 +4827,7 @@ const {
 
 const { limitWindowLabel, mimoAccountGroups, mimoProductLabel } = window.TokenMonitorLimitWindowLabels;
 const { limitWindowText } = window.TokenMonitorLimitWindowText;
+const { windowUsageKey, windowUsageStart } = window.TokenMonitorLimitWindowUsage;
 
 // The Limits rows are built by the shared view, which the edge dock also calls
 // so its card is the same DOM rather than a second rendering of the same data.
@@ -4958,8 +4959,36 @@ const limitWindowsView = window.TokenMonitorLimitWindowsView.createLimitWindowsV
       && typeof window.tokenMonitor?.limits?.refresh === 'function',
     probes: () => limitProbes,
     refresh: refreshLimitAccount
-  }
+  },
+  windowUsageText: limitWindowUsageText
 });
+
+function limitWindowUsageText(provider, window) {
+  const start = windowUsageStart(window, Date.now());
+  const usage = start === null ? null
+    : state.limitWindowUsage?.[windowUsageKey(provider.provider, provider.accountKey, start)];
+  return usage ? t('limits.windowUsage', {
+    tokens: formatCompact(usage.tokens),
+    cost: usageAttributionRowsApi.compactUsageCostLabel(usage.costUsd, usage.unpricedTokens, formatCost)
+  }) : '';
+}
+
+// Asked on every Limits paint; main decides whether anything needs a scan.
+async function refreshLimitWindowUsage(providers) {
+  if (state.limitWindowUsageBusy || !window.tokenMonitor?.limits?.windowUsage) return;
+  const rows = providers.flatMap(({ provider, accountKey, windows }) => accountKey
+    ? (windows || []).filter((entry) => entry.additional !== true && windowUsageStart(entry, Date.now()) !== null)
+      .map(({ resetsAt, windowMinutes }) => ({ provider, accountKey, resetsAt, windowMinutes }))
+    : []);
+  if (!rows.length) return;
+  state.limitWindowUsageBusy = true;
+  let usage = null;
+  try { usage = await window.tokenMonitor.limits.windowUsage(rows); } catch (_) { /* The next paint asks again. */ }
+  state.limitWindowUsageBusy = false;
+  if (!usage || JSON.stringify(usage) === JSON.stringify(state.limitWindowUsage || {})) return;
+  state.limitWindowUsage = usage;
+  if (state.breakdown === 'limits' && visibleStatsSurface() === 'main') renderLimits();
+}
 
 function setLimitProbes(probes, local = settingsLocalLimits) {
   const previous = limitProbes;
@@ -5293,6 +5322,7 @@ function renderLimits() {
       : [{ provider: id, status: 'disabled', windows: [] }];
     return [id, providerEntries];
   }));
+  if (limitsEnabled) void refreshLimitWindowUsage([...visibleProviderEntries.values()].flat());
   const renderSignature = JSON.stringify({
     locale: currentLocale(),
     minute: Math.floor(Date.now() / 60000),
@@ -5318,7 +5348,8 @@ function renderLimits() {
       state.codexActiveAccount || null,
       ...codexAccountControl.stateSignature(),
       state.codexResetForecastBusy,
-      state.codexResetForecast || null
+      state.codexResetForecast || null,
+      state.limitWindowUsage || null
     ],
     providerOrder: orderedProviders.map(({ id }) => id),
     presentation: orderedProviders.map(({ id }) => [id, limitProviderColor(id), state.pluginCatalog?.limits?.modules?.find(module => module.id === id)?.presentation]),

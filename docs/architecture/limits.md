@@ -52,6 +52,15 @@ Use isolated drafts with a fresh runtime state and blank omitted secrets. Read f
 
 Desktop plan abbreviations belong to each provider's `planLabel` presentation policy. A provider can declare where it reports a legacy plan label. `statsPublisher.js` applies these rules to aggregate and device rows in desktop payloads, including the immediate Settings refresh. The shared Limits renderer uses the same policies for rows passed directly to it. Provider readings and synced user-defined names keep their original values.
 
+### Usage inside a window
+
+A Codex window can show what this computer used since it started, on the widget's Limits page. `src/shared/limits/windowUsage.js` holds the rules:
+
+- The start is `resetsAt - windowMinutes`, rounded up to a whole UTC hour. Without both values, a future reset and one whole hour begun, there is no figure. The partial first hour is left out, so the text says "at least". WSL, Dots, deleted logs and other devices are also left out.
+- The figure appears only when every scanned session in the window has a proven account and all are the row's account. One other or unknown account hides it. Join rows through `codexUsageAccountKeyForLimits()`, never by guessing from who is signed in. The figure is not an estimate of the quota's size.
+- The renderer asks while the page is shown. `windowUsageReader.js` scans only for eligible rows, reuses a result until that client's usage changes and rescans a window at most every five minutes. This never refreshes limits.
+- The answer is an IPC reply. Keep it out of device records, exports and Hub payloads.
+
 ## Outbound transport
 
 `src/electron/limits/fetch.js` injects the same transport into collection and credential probes, with app settings taking precedence over environment proxies, then OS routing. `src/electron/networkProxy.js` owns the app proxy policy: while set, it replaces environment proxy and bypass settings with consistent Node/Chromium routes, preserving native local-host bypasses and supported app bypass entries. Empty settings preserve existing env/OS routing. Providers must preserve the injected transport; custom transports must document their exceptions in the provider note.

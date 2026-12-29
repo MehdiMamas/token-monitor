@@ -283,6 +283,7 @@ contextBridge.exposeInMainWorld('tokenMonitor', {
     listOrganizationChoices: (providerId) => ipcRenderer.invoke('limits:listOrganizationChoices', providerId),
     clearCredential: (providerId) => ipcRenderer.invoke('limits:clearCredential', providerId),
     refresh: (providerId, account) => ipcRenderer.invoke('limits:refresh', providerId, account),
+    windowUsage: (rows) => ipcRenderer.invoke('limits:windowUsage', rows),
     probes: () => ipcRenderer.invoke('limits:probes'),
     onProbes: callback => {
       const listener = (_event, probes) => callback(probes);

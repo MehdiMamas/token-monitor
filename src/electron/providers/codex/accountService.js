@@ -286,6 +286,22 @@ function createCodexAccountService(deps) {
     }));
   }
 
+  // The usage key behind a limits row, or '' when no saved or signed-in account
+  // proves which workspace the row belongs to.
+  async function codexUsageAccountKeyForLimits(limitsAccountKey) {
+    if (!limitsAccountKey) return '';
+    const saved = codexAccountsForRenderer().find((account) => account.accountKey === limitsAccountKey);
+    if (saved) return saved.usageAccountKey;
+    try {
+      const { identity } = await readCodexAuthMaterial(liveCodexAuthPath(env));
+      return identity.email && identity.accountKey === limitsAccountKey
+        ? codexUsageAccountKey(identity.workspaceAccountId)
+        : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   function codexManagedAccountsForCollector() {
     return normalizeCodexManagedAccounts(getCodexManagedAccounts());
   }
@@ -719,6 +735,6 @@ function createCodexAccountService(deps) {
     }
   }
 
-  return { refreshCodexManagedAccountLimits, login, selectWorkspace, cancelLogin, switchSystemAccount, normalizeCodexManagedAccounts, hydrateCodexManagedAccounts, hydrateCodexManagedWorkspaceLabels, mapWithConcurrency, codexAccountsForRenderer, codexManagedAccountsForCollector, codexManagedRoot, codexManagedHomePath, findExistingCodexAccount, codexAccountId, removeManagedHomeIfSafe, commitCodexManagedAccount, hasCodexIdentity, snapshotCodexAuthFile, restoreCodexAuthFileSnapshot, preserveLiveCodexAuthAsManagedAccount, codexLoginErrorMessage, cancelledCodexLoginResult, rollbackCodexManagedHome, resolveCodexWorkspaceAfterLogin, addCodexManagedAccount, removeCodexManagedAccount, setCodexManagedAccountEnabled, performCodexSystemAccountSwitch };
+  return { refreshCodexManagedAccountLimits, login, selectWorkspace, cancelLogin, switchSystemAccount, normalizeCodexManagedAccounts, hydrateCodexManagedAccounts, hydrateCodexManagedWorkspaceLabels, mapWithConcurrency, codexAccountsForRenderer, codexUsageAccountKeyForLimits, codexManagedAccountsForCollector, codexManagedRoot, codexManagedHomePath, findExistingCodexAccount, codexAccountId, removeManagedHomeIfSafe, commitCodexManagedAccount, hasCodexIdentity, snapshotCodexAuthFile, restoreCodexAuthFileSnapshot, preserveLiveCodexAuthAsManagedAccount, codexLoginErrorMessage, cancelledCodexLoginResult, rollbackCodexManagedHome, resolveCodexWorkspaceAfterLogin, addCodexManagedAccount, removeCodexManagedAccount, setCodexManagedAccountEnabled, performCodexSystemAccountSwitch };
 }
 module.exports = { createCodexAccountService };

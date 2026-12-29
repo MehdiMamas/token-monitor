@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory;
   if (root) (root.TokenMonitorProviderWindows ||= {}).codex = factory;
 })(/** @type {any} */ (typeof window !== 'undefined' ? window : globalThis), /** @param {Record<string, any>} deps */ function createWindows(deps) {
-  const { codexAccounts, settings, limitWindowNode, providerWindowLabel, tagUsageItem, usageItems, resetCreditsNode, windowsForKind, isCreditsWindow, creditsBalanceValue, limitNoteRowNode, presentationApi, currentLocale, expiryDateLabel, t, formatAgo, limitDetailInfoNode, document, resetForecast, openExternal, accountIdentity, limitAccountEmailsMasked } = deps;
+  const { codexAccounts, settings, limitWindowNode, appendWindowUsage, providerWindowLabel, tagUsageItem, usageItems, resetCreditsNode, windowsForKind, isCreditsWindow, creditsBalanceValue, limitNoteRowNode, presentationApi, currentLocale, expiryDateLabel, t, formatAgo, limitDetailInfoNode, document, resetForecast, openExternal, accountIdentity, limitAccountEmailsMasked } = deps;
 
   /** @param {any} provider @param {any} color @param {any} windows @returns {any} */ function renderWindows(provider, color, windows) {
     const session = codexCanonicalWindow(provider, 'session');
@@ -20,16 +20,19 @@
       : (provider.windows || []).filter(/** @param {any} window @returns {any} */ (window) => window?.additional === true);
     if (session) {
       const sessionNode = limitWindowNode(providerWindowLabel(provider, session), session, color, 0.95);
+      appendWindowUsage(sessionNode, provider, session);
       if (!weekly && !monthly) sessionNode.classList.add('limit-window-wide');
       windows.append(sessionNode);
     }
     if (weekly) {
       const weeklyNode = limitWindowNode(providerWindowLabel(provider, weekly), weekly, color, 0.68);
+      appendWindowUsage(weeklyNode, provider, weekly);
       if (!session && !monthly) weeklyNode.classList.add('limit-window-wide');
       windows.append(weeklyNode);
     }
     if (monthly) {
       const monthlyNode = limitWindowNode(providerWindowLabel(provider, monthly), monthly, color, 0.68);
+      appendWindowUsage(monthlyNode, provider, monthly);
       monthlyNode.classList.add('limit-window-wide');
       windows.append(monthlyNode);
     }
