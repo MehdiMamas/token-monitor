@@ -88,7 +88,8 @@ test('merging keeps a proven account and never picks between two', () => {
   assert.equal(keyOf(mergePeriods(a, none, a)), KEY_A);
   for (const order of [[a, b], [b, a], [a, b, a]]) {
     const merged = mergePeriods(...order);
-    assert.equal(keyOf(merged), undefined);
+    assert.equal(keyOf(merged), 'mixed');
+    assert.equal(keyOf(mergePeriods(period(session(KEY_A)), normalizePeriod(JSON.parse(JSON.stringify(merged))))), 'mixed', 'saving it does not lose that');
     assert.equal(merged.totalTokens, order.length * 10);
   }
   for (const value of [ACCOUNT_A, 'user@example.com', 'sha256:short', KEY_A.toUpperCase(), 5]) {

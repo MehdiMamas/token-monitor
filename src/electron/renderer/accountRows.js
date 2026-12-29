@@ -67,7 +67,7 @@
     for (const session of /** @type {any[]} */ (Object.values(period?.sessions || {}))) {
       const key = session?.accountKey;
       const value = count(session?.totalTokens);
-      if (!key || value <= 0) continue;
+      if (!key || key === 'mixed' || value <= 0) continue;
       const client = String(session.client || '');
       let account = accounts.get(key);
       if (!account) {

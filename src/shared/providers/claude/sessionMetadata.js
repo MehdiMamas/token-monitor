@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createPromptCacheState, applyPromptCacheEntry } = require('../../sessionPromptCache');
+const { sessionAccountKey, statIdentity } = require('./accountIdentity');
 const { claudeExtraSessionRoots, claudeSessionRoots } = require('./paths');
 const { readDesktopSessionMetadata } = require('./desktopSessionTitles');
 const { envValue } = require('../../limits/providerHelpers');
@@ -459,10 +460,6 @@ function scanRange(fd, start, length, state, fsApi) {
     applyMetadataLine(state, state.trailing);
   }
   state.localCommandCaveat = localCommandCaveat;
-}
-
-function statIdentity(stat) {
-  return `${String(stat.dev ?? '')}:${String(stat.ino ?? '')}`;
 }
 
 function emptyIndex() {
@@ -954,14 +951,39 @@ function readSessionPromptCache(filePath, deps = {}) {
   return (deps.cache || titleCache).get(String(filePath || ''))?.promptCacheState?.observation;
 }
 
+// Each session's transcript, from the primary roots first and then the extra ones.
+function transcriptFiles(sessionIds, { home, deps }) {
+  const useEnvRoots = !deps.scopedHome;
+  const roots = claudeSessionRoots({ homeDir: home, env: deps.env, useEnvRoots });
+  const files = findSessionFiles(roots.projects, sessionIds);
+  const missingIds = new Set([...sessionIds].filter(id => !files.has(id)));
+  const add = (found) => {
+    for (const [id, file] of found) {
+      files.set(id, file);
+      missingIds.delete(id);
+    }
+  };
+  add(findSessionFiles(roots.transcripts, missingIds));
+  for (const root of claudeExtraSessionRoots({ env: deps.env, useEnvRoots, customScanPaths: deps.customScanPaths })) {
+    if (missingIds.size === 0) break;
+    add(findClaudeExtraSessionFiles(root, missingIds));
+  }
+  return files;
+}
+
+function resolveSessionAccounts(sessionIds, { home, deps }) {
+  const accounts = new Map();
+  if (sessionIds.size === 0) return accounts;
+  for (const [id, file] of transcriptFiles(sessionIds, { home, deps })) {
+    const accountKey = sessionAccountKey(file, deps.claudeMetadataDeps?.fs);
+    if (accountKey) accounts.set(id, accountKey);
+  }
+  return accounts;
+}
+
 function resolveSessionMetadata(sessionIds, context) {
   const { deps, home, metadata } = context;
   const result = new Map();
-  const roots = claudeSessionRoots({
-    homeDir: home,
-    env: deps.env,
-    useEnvRoots: !deps.scopedHome
-  });
   const invalidatedSessionIds = new Set();
   const t3Metadata = readT3SessionMeta(sessionIds, {
     ...(deps.claudeMetadataDeps || {}),
@@ -1078,6 +1100,7 @@ function resolveSessionMetadata(sessionIds, context) {
     delete meta.title;
     delete meta.catalogTitle;
     delete meta.catalogTitleSource;
+    delete meta.accountKey;
     const title = readSessionTitle(filePath, deps.claudeMetadataDeps);
     // The turn boundary rides the same scan and its cache, so asking for it
     // costs no second pass. Reported for every session rather than only a recent
@@ -1090,6 +1113,7 @@ function resolveSessionMetadata(sessionIds, context) {
     // left the stale completion in place and the row read Finished while the
     // model was generating. `undefined` is reserved for "no evidence".
     const index = (deps.claudeMetadataDeps?.cache || titleCache).get(filePath);
+    const accountKey = sessionAccountKey(filePath, deps.claudeMetadataDeps?.fs, index);
     const turnEnded = index?.stopReason
       ? index.stopReason !== 'tool_use' && index.userSinceStop !== true
         && (pastRunningWindow(sessionId, meta.lastUsedAt, context)
@@ -1104,29 +1128,12 @@ function resolveSessionMetadata(sessionIds, context) {
       ...(index?.promptCacheState?.observation === undefined ? {}
         : { promptCache: index.promptCacheState.observation }),
       ...(title ? { title } : {}),
+      ...(accountKey ? { accountKey } : {}),
       ...(turnEnded === undefined ? {} : { turnEnded }),
       ...(sessionContext || {})
     });
   };
-  const projectFiles = findSessionFiles(roots.projects, sessionIds);
-  for (const [id, file] of projectFiles) applyFile(id, file);
-  const missingIds = new Set([...sessionIds].filter(id => !projectFiles.has(id)));
-  for (const [id, file] of findSessionFiles(roots.transcripts, missingIds)) {
-    applyFile(id, file);
-    missingIds.delete(id);
-  }
-  const extraRoots = claudeExtraSessionRoots({
-    env: deps.env,
-    useEnvRoots: !deps.scopedHome,
-    customScanPaths: deps.customScanPaths
-  });
-  for (const root of extraRoots) {
-    if (missingIds.size === 0) break;
-    for (const [id, file] of findClaudeExtraSessionFiles(root, missingIds)) {
-      applyFile(id, file);
-      missingIds.delete(id);
-    }
-  }
+  for (const [id, file] of transcriptFiles(sessionIds, { home, deps })) applyFile(id, file);
   // A scoped home never inherits the host's LocalAppData.
   const localAppData = deps.scopedHome ? '' : String(envValue(deps.env || process.env, 'LOCALAPPDATA') || '').trim();
   const store = readDesktopSessionMetadata(home, sessionIds, localAppData, result);
@@ -1191,5 +1198,6 @@ module.exports = {
   readSessionPromptCache,
   readSessionTitle,
   readSessionTurnEnded,
+  resolveSessionAccounts,
   resolveSessionMetadata
 };

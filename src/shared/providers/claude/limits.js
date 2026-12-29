@@ -14,6 +14,7 @@ const { BROWSER_USER_AGENT } = require('../../browserUserAgent');
 const { aggregateLimits, normalizeLimitProvider } = require('../../limits/core');
 const { abortError, runWithProbeDeadline } = require('../../probeDeadline');
 const { claudeWebAccountMetadata, normalizeClaudeManagedAccounts } = require('./webAccounts');
+const { claudeAccountKey, claudeStableIdentity } = require('./accountIdentity');
 const { hashKey } = require('../../hashKey');
 const { listRunningWslDistros } = require('../../wslUsage');
 const { CLAUDE_PROBE_ARGS, prepareClaudeProbeDir } = require('./probe');
@@ -804,13 +805,6 @@ function claudeWebMembership(accountBody, organizationId) {
   )) || null;
 }
 
-function claudeStableIdentity(accountId, organizationId, accountEmail) {
-  if (accountId && organizationId) return `account:${accountId}:organization:${organizationId}`;
-  if (accountId) return `account:${accountId}`;
-  if (organizationId) return `organization:${organizationId}`;
-  return accountEmail;
-}
-
 function claudeWebAccountIdentity(accountBody, organization) {
   const organizationId = claudeWebOrganizationId(organization);
   const membership = claudeWebMembership(accountBody, organizationId);
@@ -853,7 +847,7 @@ function claudeWebAccountIdentity(accountBody, organization) {
     membership?.rate_limit_tier || planOrganization?.rate_limit_tier || account?.rate_limit_tier
   );
   return {
-    accountKey: hashKey('claude-account', stableIdentity),
+    accountKey: claudeAccountKey(stableIdentity),
     accountEmail,
     accountName,
     accountLabel
@@ -1309,7 +1303,7 @@ function claudeOauthAccountIdentity(profile) {
   }
 
   return {
-    accountKey: hashKey('claude-account', stableIdentity),
+    accountKey: claudeAccountKey(stableIdentity),
     accountEmail,
     accountName
   };

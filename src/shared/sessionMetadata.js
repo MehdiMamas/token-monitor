@@ -559,6 +559,12 @@ function applySessionIdentities(periods, home, deps = {}) {
     if (identity?.nativeSessionId) session.nativeSessionId = identity.nativeSessionId;
     if (identity?.accountKey) session.accountKey = identity.accountKey;
   }
+  const claudeRows = sessions.filter(session => session.client === 'claude' && !session.accountKey);
+  const accounts = claudeSessionMetadata.resolveSessionAccounts(new Set(claudeRows.map(session => session.sessionId)), { home, deps });
+  for (const session of claudeRows) {
+    const accountKey = accounts.get(session.sessionId);
+    if (accountKey) session.accountKey = accountKey;
+  }
   return deps.deferT3SessionParents || applyT3SessionParents(periods, home, deps);
 }
 

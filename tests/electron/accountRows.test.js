@@ -90,6 +90,19 @@ test('labels name a personal account, only the workspace of a shared one, and gu
   assert.equal(label({ codexManagedAccounts: [personal, { ...personal, email: 'other@example.com' }] }, KEY_A), `Codex · ${accountTag(KEY_A)}`);
 });
 
+test('a Claude session takes the name of the Limits row with the same key', () => {
+  const rows = [{ provider: 'claude', accountKey: KEY_A, accountEmail: 'person@example.com' },
+    { provider: 'codex', accountKey: KEY_B, accountEmail: 'other@example.com' }];
+  const label = (settings, key) => vm.runInNewContext(`${appFunction('usageAccountLabel')}; usageAccountLabel(key, 'claude');`, {
+    key, state: { settings }, t: () => '', clientLabels: { claude: 'Claude' }, accountIdentityApi, accountRowsApi: { accountTag },
+    limitProvidersForSubscriptions: () => rows
+  });
+  assert.equal(label({}, KEY_A), 'person@example.com');
+  assert.doesNotMatch(label({ maskLimitAccountEmails: true }, KEY_A), /person@/);
+  assert.equal(label({ limitAccountPresentation: { claude: { labels: { [KEY_A]: 'Main' } } } }, KEY_A), 'Main');
+  assert.equal(label({}, KEY_B), `Claude \u00b7 ${accountTag(KEY_B)}`, 'another provider never names it');
+});
+
 test('the view is offered only once this device has a proven session', () => {
   const available = (stats, breakdown = 'home') => vm.runInNewContext(`${appFunction('accountViewAvailable')}; accountViewAvailable();`, {
     state: { stats, breakdown }

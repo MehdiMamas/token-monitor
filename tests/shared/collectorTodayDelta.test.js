@@ -200,6 +200,7 @@ test('an anchored watch tick does not re-read session files that only appear in 
       sessions: { 'claude:s2': { client: 'claude', sessionId: 's2', totalTokens, projectId: 'pid2', projectLabel: 'two' } }
     });
     const anchor = {
+      sessionIdentityVersion: 6,
       dateKey: localTodayKey(),
       today: { ...emptyPeriod(), totalTokens: 30, clients: { claude: 30 } },
       month: withS2(100),

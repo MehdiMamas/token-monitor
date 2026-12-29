@@ -60,7 +60,7 @@
         continue;
       }
       sessionTokens += Number(session.totalTokens) || 0;
-      if (session.accountKey) accountKeys.add(session.accountKey);
+      if (session.accountKey && session.accountKey !== 'mixed') accountKeys.add(session.accountKey);
       else unattributed = true;
     }
     const tokens = Number(period?.totalTokens) || 0;

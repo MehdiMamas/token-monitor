@@ -169,18 +169,21 @@ function applyNativeSessionId(target, source) {
   } else target.nativeSessionId = id;
 }
 
-const conflictingAccounts = new WeakSet();
+const MIXED_ACCOUNTS = 'mixed';
 // Which signed-in account a session belongs to, as a provider-scoped hash. Only
 // evidence in the session's own log sets it. Sources that name different
-// accounts leave the session unattributed instead of picking one.
+// accounts leave the session unattributed instead of picking one. That outcome
+// is a value of its own, so a key saved earlier cannot come back in a merge.
 function applyAccountKey(target, source) {
-  const key = typeof source.accountKey === 'string' && /^sha256:[0-9a-f]{64}$/.test(source.accountKey)
+  const key = typeof source.accountKey === 'string' && /^(?:sha256:[0-9a-f]{64}|mixed)$/.test(source.accountKey)
     ? source.accountKey : '';
-  if (!key || conflictingAccounts.has(target)) return;
-  if (target.accountKey && target.accountKey !== key) {
-    delete target.accountKey;
-    conflictingAccounts.add(target);
-  } else target.accountKey = key;
+  if (!key) return;
+  target.accountKey = target.accountKey && target.accountKey !== key ? MIXED_ACCOUNTS : key;
+}
+
+// Whether the log proves exactly one account.
+function hasProvenAccount(session) {
+  return Boolean(session?.accountKey) && session.accountKey !== MIXED_ACCOUNTS;
 }
 
 const conflictingT3Identities = new WeakSet();
@@ -2588,6 +2591,8 @@ function deltaValue(base, fresh, anchor, key) {
 }
 
 module.exports = {
+  MIXED_ACCOUNTS,
+  hasProvenAccount,
   PERIODS,
   inferredWorkBuddyParent,
   copyParentProvenance,

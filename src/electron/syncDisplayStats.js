@@ -1,6 +1,6 @@
 'use strict';
 
-const { aggregateDevices, normalizeDeviceRecord, normalizePeriod } = require('../shared/usage');
+const { aggregateDevices, hasProvenAccount, normalizeDeviceRecord, normalizePeriod } = require('../shared/usage');
 const { isSharedPeriod } = require('../shared/usage/deviceState');
 const { deviceHistoryRevision } = require('../shared/history');
 const { pickRecentUsageActivity } = require('../shared/trayText');
@@ -68,7 +68,7 @@ function attachLocalNativeViews(stats, localDevice) {
       allTime: localDevice?.allTime
     },
     nativeSessions: localDevice?.nativeSessions
-  }, (session) => { if (session?.accountKey) stats.usageAccountsAvailable = true; });
+  }, (session) => { if (hasProvenAccount(session)) stats.usageAccountsAvailable = true; });
   if (activity) stats.localRecentUsageActivity = activity;
   return stats;
 }

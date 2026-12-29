@@ -10,7 +10,7 @@ read_when:
 
 # Claude
 
-Claude has independent local-usage/session and account-limits planes. A Claude Code transcript is not proof of which Claude account owns a limits row, and a Web or OAuth credential is not a token-history source.
+Claude has independent local-usage/session and account-limits planes. A Web or OAuth credential is not a token-history source, and the account signed in now is not proof of who ran a past session. Only the records in [Session accounts](#session-accounts) tie a transcript to an account.
 
 - Sessions: [titles](#title-precedence), [turn state](#turn-state-and-model), [context](#live-context-occupancy), [Desktop sources](#retained-claude-desktop-usage), [waiting](#live-waiting-status)
 - Limits: [fallback order](#limits-source-order), [CLI probes](#cli-probe-isolation), [OAuth](#oauth-renewal), [reset grants](#usage-limit-reset-grants), [Web accounts](#claude-web)
@@ -20,6 +20,12 @@ Claude has independent local-usage/session and account-limits planes. A Claude C
 Aggregate tokens and costs come from tokscale. Its source cache preserves observed compacted Claude history even after the original transcript disappears; deleting the transcript alone does not remove that retained usage. Clearing the corresponding Tokscale cache removes its retained copy. The local adapter in `src/shared/providers/claude/sessionMetadata.js` enriches sessions from `CLAUDE_CONFIG_DIR` or `~/.claude`, checking `projects/` before `transcripts/`.
 
 Cold scans of transcripts over 2 MiB read widening tail windows and stop once `tailStateIsComplete()` returns true; only titles are then searched for in the earlier part. Any new field the metadata scanner tracks must also be checked there, or a cold read of a large file can silently omit it.
+
+### Session accounts
+
+Claude Code names the account and organization in three transcript records: `session-owner`, `bridge-session` (`ownerAccountUuid`, `ownerOrganizationUuid`) and the `credential_org` attachment. `accountIdentity.js` hashes both ids into the session's `accountKey`, with the same function as the Claude limits key, so the Accounts view and usage inside a limit window need no join. A record must have that type itself and carry both ids: the same words in a message prove nothing, and one id alone would look like a second account.
+
+A session naming two accounts gets the key `mixed` and stays unattributed, as do older ones without these records. Remote Control keeps a second transcript of the same name in `<session>/remote-control/`; both are read. Files over 4 MB are read at both ends (2 MB each), so a switch recorded only in the middle is missed. Subagent usage is counted under its parent session and takes that account. An appended file is read from where the last read ended. The cache holds hashed keys only, and `stripSessionTextFromPeriod()` keeps them on the device.
 
 ### Title precedence
 

@@ -3778,6 +3778,16 @@ function projectRowsForPeriod(period, stats = state.stats) {
 // A usage key proves the workspace a session ran in, not which member ran it, so
 // a named workspace is shown by its own name and never by a member's address.
 function usageAccountLabel(key, client) {
+  if (client === 'claude') {
+    // Claude's usage key is its limits key, so the Limits row has the name.
+    const peers = accountIdentityApi.withAccountDisplayNames(
+      limitProvidersForSubscriptions().filter((row) => row.provider === 'claude'), state.settings);
+    const account = peers.find((row) => row.accountKey === key);
+    const label = account && accountIdentityApi.accountTitleLabel(account, peers, {
+      maskEmail: state.settings?.maskLimitAccountEmails === true
+    });
+    if (label) return label;
+  }
   const accounts = state.settings?.codexManagedAccounts || [];
   const matches = accounts.filter((account) => account.usageAccountKey === key);
   if (matches.length === 1 && matches[0].workspaceKind === 'personal') {
