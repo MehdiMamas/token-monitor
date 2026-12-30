@@ -4970,8 +4970,19 @@ const limitWindowsView = window.TokenMonitorLimitWindowsView.createLimitWindowsV
     probes: () => limitProbes,
     refresh: refreshLimitAccount
   },
-  windowUsageText: limitWindowUsageText
+  windowUsageText: limitWindowUsageText,
+  windowForecastText: limitWindowForecastText
 });
+
+function limitWindowForecastText(provider, window) {
+  if (provider.stale || (provider.status && provider.status !== 'ok')) return '';
+  const now = Date.now();
+  const forecast = homeOverviewApi.limitWindowForecast(window, Date.parse(provider.updatedAt || ''), now);
+  if (!forecast) return '';
+  return forecast.runsOutAt === undefined
+    ? t('limits.windowForecast.left', { percent: formatPercent(forecast.leftAtResetPercent) })
+    : t('limits.windowForecast.runsOut', { time: formatDuration(forecast.runsOutAt - now) });
+}
 
 function limitWindowUsageText(provider, window) {
   const start = windowUsageStart(window, Date.now());

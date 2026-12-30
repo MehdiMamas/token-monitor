@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory;
   if (root) (root.TokenMonitorProviderWindows ||= {}).codex = factory;
 })(/** @type {any} */ (typeof window !== 'undefined' ? window : globalThis), /** @param {Record<string, any>} deps */ function createWindows(deps) {
-  const { codexAccounts, settings, limitWindowNode, appendWindowUsage, providerWindowLabel, tagUsageItem, usageItems, resetCreditsNode, windowsForKind, isCreditsWindow, creditsBalanceValue, limitNoteRowNode, presentationApi, currentLocale, expiryDateLabel, t, formatAgo, limitDetailInfoNode, document, resetForecast, openExternal, accountIdentity, limitAccountEmailsMasked } = deps;
+  const { codexAccounts, settings, limitWindowNode, appendWindowForecast, appendWindowUsage, providerWindowLabel, tagUsageItem, usageItems, resetCreditsNode, windowsForKind, isCreditsWindow, creditsBalanceValue, limitNoteRowNode, presentationApi, currentLocale, expiryDateLabel, t, formatAgo, limitDetailInfoNode, document, resetForecast, openExternal, accountIdentity, limitAccountEmailsMasked } = deps;
 
   /** @param {any} provider @param {any} color @param {any} windows @returns {any} */ function renderWindows(provider, color, windows) {
     const session = codexCanonicalWindow(provider, 'session');
@@ -20,18 +20,21 @@
       : (provider.windows || []).filter(/** @param {any} window @returns {any} */ (window) => window?.additional === true);
     if (session) {
       const sessionNode = limitWindowNode(providerWindowLabel(provider, session), session, color, 0.95);
+      appendWindowForecast(sessionNode, provider, session);
       appendWindowUsage(sessionNode, provider, session);
       if (!weekly && !monthly) sessionNode.classList.add('limit-window-wide');
       windows.append(sessionNode);
     }
     if (weekly) {
       const weeklyNode = limitWindowNode(providerWindowLabel(provider, weekly), weekly, color, 0.68);
+      appendWindowForecast(weeklyNode, provider, weekly);
       appendWindowUsage(weeklyNode, provider, weekly);
       if (!session && !monthly) weeklyNode.classList.add('limit-window-wide');
       windows.append(weeklyNode);
     }
     if (monthly) {
       const monthlyNode = limitWindowNode(providerWindowLabel(provider, monthly), monthly, color, 0.68);
+      appendWindowForecast(monthlyNode, provider, monthly);
       appendWindowUsage(monthlyNode, provider, monthly);
       monthlyNode.classList.add('limit-window-wide');
       windows.append(monthlyNode);
@@ -41,6 +44,7 @@
       const additionalNode = limitWindowNode(additionalLabel, { ...additional, label: '' }, color, 0.78);
       // Drawn from a relabelled copy, so the row is named by the pool itself.
       tagUsageItem(additionalNode, usageItems.limitUsageItemId(additional), additionalLabel);
+      appendWindowForecast(additionalNode, provider, additional);
       additionalNode.classList.add('limit-window-wide');
       windows.append(additionalNode);
     }

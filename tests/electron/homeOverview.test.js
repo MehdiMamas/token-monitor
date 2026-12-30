@@ -29,6 +29,7 @@ const {
   shouldFetchHomeHistory,
   shouldRetryHomeHistory,
   homeHistoryFetchOutcome,
+  limitWindowForecast,
   limitWindowPaceRemainingPercent
 } = require('../../src/electron/renderer/homeOverview');
 const { limitProviderCompactWindows, limitProviderHomeWindows } = require('../../src/electron/renderer/limits/providerPresentation');
@@ -285,6 +286,44 @@ test('Home pace is the time left in a rolling window over its length', () => {
   ]) {
     assert.equal(limitWindowPaceRemainingPercent(window, nowMs), null);
   }
+});
+
+test('a window forecast says when it runs out or what is left at the reset, never both', () => {
+  const HOUR = 3600_000;
+  const readAt = Date.parse('2026-10-06T08:00:00Z');
+  const window = (usedPercent, elapsedHours, extra = {}) => ({
+    kind: 'weekly', usedPercent, windowMinutes: 10080,
+    resetsAt: new Date(readAt + (168 - elapsedHours) * HOUR).toISOString(), ...extra
+  });
+  const forecast = (...args) => limitWindowForecast(window(...args), readAt, readAt);
+  assert.deepEqual(forecast(75, 84), { runsOutAt: readAt + 28 * HOUR });
+  assert.deepEqual(forecast(25, 84), { leftAtResetPercent: 50 });
+  assert.deepEqual(forecast(50, 84), { leftAtResetPercent: 0 }, 'an even pace lasts to the reset');
+
+  // A reading taken two hours ago keeps its own pace and an unmoved run-out time.
+  assert.deepEqual(limitWindowForecast(window(75, 84), readAt, readAt + 2 * HOUR), { runsOutAt: readAt + 28 * HOUR });
+  assert.equal(limitWindowForecast(window(75, 84), readAt, readAt + 28 * HOUR), null, 'past its own run-out time');
+  assert.equal(limitWindowForecast(window(25, 84), readAt, readAt + 84 * HOUR), null, 'the window has reset');
+
+  for (const [reason, value] of [
+    ['too early', forecast(5, 8)],
+    ['too little used to round', forecast(1, 84)],
+    ['exhausted', forecast(100, 84)],
+    ['an unused window that has not started', forecast(0, 0)],
+    ['no length', forecast(75, 84, { windowMinutes: null })],
+    ['an expiry', forecast(75, 84, { boundaryKind: 'expiry' })],
+    ['a balance', forecast(75, 84, { metric: 'credits' })],
+    ['no reading time', limitWindowForecast(window(75, 84), NaN, readAt)]
+  ]) assert.equal(value, null, reason);
+});
+
+test('an early reset starts a new pace', () => {
+  const readAt = Date.parse('2026-10-06T08:00:00Z');
+  const reset = (days) => new Date(readAt + days * 86400_000).toISOString();
+  const before = { usedPercent: 90, windowMinutes: 10080, resetsAt: reset(2) };
+  const after = { usedPercent: 10, windowMinutes: 10080, resetsAt: reset(6) };
+  assert.ok(limitWindowForecast(before, readAt, readAt).runsOutAt < Date.parse(before.resetsAt));
+  assert.ok(Math.abs(limitWindowForecast(after, readAt, readAt).leftAtResetPercent - 30) < 1e-9);
 });
 
 test('homeLimitAccounts keeps a real billing remaining percentage fallback', () => {

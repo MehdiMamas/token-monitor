@@ -6,7 +6,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory;
   if (root) (root.TokenMonitorProviderWindows ||= {}).claude = factory;
 })(/** @type {any} */ (typeof window !== 'undefined' ? window : globalThis), /** @param {Record<string, any>} deps */ function createWindows(deps) {
-  const { windowForKind, limitWindowNode, appendWindowUsage, providerWindowLabel, windowsForKind, spendWindow, providerWindowText, tagUsageItem, formatDuration, expiryDateLabel, resetCreditsNode, optionalFiniteNumber, formatMoney, settings, limitNoteRowNode } = deps;
+  const { windowForKind, limitWindowNode, appendWindowForecast, appendWindowUsage, providerWindowLabel, windowsForKind, spendWindow, providerWindowText, tagUsageItem, formatDuration, expiryDateLabel, resetCreditsNode, optionalFiniteNumber, formatMoney, settings, limitNoteRowNode } = deps;
 
   /** @param {any} provider @param {any} color @param {any} windows @returns {any} */ function renderWindows(provider, color, windows) {
     // Claude usually shows session + one all-models weekly, but can carry a second
@@ -16,11 +16,13 @@
     const session = windowForKind(provider, 'session');
     if (session) {
       const node = limitWindowNode(providerWindowLabel(provider, session), session, color, 0.95);
+      appendWindowForecast(node, provider, session);
       appendWindowUsage(node, provider, session);
       windows.append(node);
     }
     for (const weekly of windowsForKind(provider, 'weekly')) {
       const node = limitWindowNode(providerWindowLabel(provider, weekly), weekly, color, 0.68);
+      appendWindowForecast(node, provider, weekly);
       // The all-models weekly pairs with Session in the two-column grid; a
       // model-scoped weekly (the "Fable only" promo cap) has no partner, so span
       // the full row instead of leaving a half-empty cell.

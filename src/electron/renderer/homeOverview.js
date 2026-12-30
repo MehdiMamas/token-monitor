@@ -159,6 +159,32 @@
     return clampPercent((leftMs / durationMs) * 100);
   }
 
+  // Too little of the window, or too few whole points used, says nothing about
+  // the pace: providers round the percentage.
+  const FORECAST_MIN_ELAPSED_PERCENT = 5;
+  const FORECAST_MIN_USED_PERCENT = 2;
+
+  // Where the average pace since the window started leads: the time it runs out,
+  // or the share left when it resets, whichever comes first. The pace is
+  // measured when the quota was read, not now. An early reset moves `resetsAt`
+  // and so starts a new pace; an unused window that has not started has none.
+  function limitWindowForecast(window, readAtMs, nowMs = Date.now()) {
+    const readAt = Number(readAtMs);
+    const timeLeft = limitWindowPaceRemainingPercent(window, readAt);
+    const remaining = remainingPercent(window);
+    if (timeLeft === null || !Number.isFinite(remaining) || remaining <= 0) return null;
+    const elapsed = 100 - timeLeft;
+    const used = 100 - remaining;
+    if (elapsed < FORECAST_MIN_ELAPSED_PERCENT || used < FORECAST_MIN_USED_PERCENT) return null;
+    const resetMs = new Date(window.resetsAt).getTime();
+    if (resetMs <= nowMs) return null;
+    const usedAtReset = used * 100 / elapsed;
+    if (usedAtReset <= 100) return { leftAtResetPercent: 100 - usedAtReset };
+    const elapsedMs = window.windowMinutes * 60_000 * elapsed / 100;
+    const runsOutAt = readAt + elapsedMs * remaining / used;
+    return runsOutAt > nowMs ? { runsOutAt } : null;
+  }
+
   // `isWindowHidden(providerId, window)` drops the rows the user unchecked on
   // the provider's usage-item list. It runs after the MiMo plan is synthesized,
   // so hiding the plan hides the placeholder built from the balance as well.
@@ -629,6 +655,7 @@
     homeActiveDaysPresentation,
     limitStatusPercent,
     limitWarning,
+    limitWindowForecast,
     limitWindowPaceRemainingPercent,
     remainingPercent,
     usedPercent

@@ -150,11 +150,13 @@
       // `(provider, window) => text` — what this computer used since the window
       // started, or '' when that is not known. Main answers only the widget's
       // Limits page; a surface without the reader draws no line.
-      windowUsageText = null
+      windowUsageText = null,
+      windowForecastText = null
     } = deps;
     const document = deps.document || globalThis.document;
     const windowOwners = ownerRegistry.createOwners({
       accountIdentity,
+      appendWindowForecast,
       appendWindowUsage,
       codexAccounts,
       compactTokenThreshold,
@@ -677,13 +679,20 @@
     return tagUsageItem(item, usageItems.limitUsageItemId(window), name.textContent);
   }
 
-  function appendWindowUsage(node, provider, window) {
-    const text = windowUsageText?.(provider, window);
+  function appendWindowLine(node, text) {
     if (!text) return;
     const line = document.createElement('div');
     line.className = 'limit-window-usage';
     line.textContent = text;
     node.append(line);
+  }
+
+  function appendWindowForecast(node, provider, window) {
+    appendWindowLine(node, windowForecastText?.(provider, window));
+  }
+
+  function appendWindowUsage(node, provider, window) {
+    appendWindowLine(node, windowUsageText?.(provider, window));
   }
 
   function quotaDetailEntries(rows) {

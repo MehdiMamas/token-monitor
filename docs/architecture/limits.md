@@ -61,6 +61,10 @@ A Codex or Claude window can show what this computer used since it started, on t
 - The renderer asks while the page is shown. `windowUsageReader.js` scans only for eligible rows, reuses a result until that client's usage changes and rescans a window at most every five minutes. This never refreshes limits.
 - The answer is an IPC reply. Keep it out of device records, exports and Hub payloads.
 
+### Where a window is heading
+
+`limitWindowForecast()` in `homeOverview.js` extends the average pace since the window started. A Codex or Claude row states when that pace uses the quota up or, when the reset comes first, how much is left then; it never gives a run-out time past the reset. The pace is measured at the reading's own time and stops being shown for stale or failed readings, exhausted quotas, less than 5% of the window elapsed or less than 2% used. An early reset moves `resetsAt`, which starts a new pace. An unused Codex window reports a reset that keeps moving, so nothing has elapsed and there is no forecast.
+
 ## Outbound transport
 
 `src/electron/limits/fetch.js` injects the same transport into collection and credential probes, with app settings taking precedence over environment proxies, then OS routing. `src/electron/networkProxy.js` owns the app proxy policy: while set, it replaces environment proxy and bypass settings with consistent Node/Chromium routes, preserving native local-host bypasses and supported app bypass entries. Empty settings preserve existing env/OS routing. Providers must preserve the injected transport; custom transports must document their exceptions in the provider note.

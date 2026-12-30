@@ -111,6 +111,24 @@ test('Claude shows usage in the session and all-models weekly, not in a model-sc
   assert.deepEqual(asked, [['session', ''], ['weekly', '']]);
 });
 
+test('every quota window states its own forecast above the usage line', () => {
+  const lines = (id, extra) => {
+    const view = fixture(createView, {}, {
+      windowForecastText: (_provider, window) => `forecast ${window.kind} ${window.label || ''}`.trim(),
+      windowUsageText: () => 'usage'
+    });
+    const record = records(id)[1];
+    record.windows = [record.windows[0], record.windows[1], extra];
+    return view.renderProviderWindows(record, '#fff').children
+      .map(row => row.children.filter(child => child.className === 'limit-window-usage').map(child => child.textContent));
+  };
+  const quota = { usedPercent: 20, remainingPercent: 80, resetsAt: '2099-01-01T00:00:00Z' };
+  assert.deepEqual(lines('codex', { ...quota, kind: 'weekly', additional: true, label: 'Extra pool' }),
+    [['forecast session', 'usage'], ['forecast weekly', 'usage'], ['forecast weekly Extra pool']]);
+  assert.deepEqual(lines('claude', { ...quota, kind: 'weekly', label: 'Model only' }),
+    [['forecast session', 'usage'], ['forecast weekly', 'usage'], ['forecast weekly Model only']]);
+});
+
 test('provider groups preserve identity, order, and shared frames', () => {
   const view = fixture(createView);
   for (const id of ['mimo', 'minimax', 'codex', 'workbuddy', 'thirdparty', 'muse']) {
