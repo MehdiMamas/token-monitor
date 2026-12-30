@@ -77,6 +77,7 @@ collector.startCollector = (options) => {
       return Promise.resolve(true);
     },
     readUsageSince: (request) => Promise.resolve({ request }),
+    readUsageBetween: (request) => Promise.resolve([request]),
     stop() { stopped = true; },
     whenIdle: () => Promise.resolve(),
     getDiagnostics() {

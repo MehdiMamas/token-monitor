@@ -12,7 +12,7 @@ const ID = '01a128e7-84b0-7443-9d1d-af0368c81583';
 const SESSION = `rollout-2026-05-10T10-00-00-${ID}`;
 const REQUEST = { client: 'codex', timeZone: 'Etc/GMT+9', since: '2026-05-10' };
 
-function harness(t, scan) {
+function harness(t, scan, runTokscaleWindows) {
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tm-usage-since-'));
   const dir = path.join(homeDir, '.codex', 'sessions', '2026', '05', '10');
   fs.mkdirSync(dir, { recursive: true });
@@ -25,6 +25,7 @@ function harness(t, scan) {
     wslScanEnabled: false, watchEnabled: false, anchorPersistenceEnabled: false, homeDir,
     sessionMetadataDeps: { scopedHome: true, env: {} },
     onUpdate: () => { state.updates += 1; },
+    ...(runTokscaleWindows ? { runTokscaleWindows } : {}),
     runTokscale: async (input) => {
       state.calls.push(input);
       state.active += 1;
@@ -94,4 +95,28 @@ test('stopping aborts a window read and waits for it', async (t) => {
   assert.equal(state.active, 0);
   await read;
   assert.equal(await collector.readUsageSince(REQUEST), null);
+});
+
+test('finished windows are read in one go and subtract what came before them', async (t) => {
+  const scans = [];
+  const { collector } = harness(t, () => report, async (input) => {
+    scans.push(input);
+    return Object.fromEntries(input.windows.map(({ name, until }) => [name, until < '2026-05-10' ? { entries: [] } : report]));
+  });
+  await collector.whenIdle();
+  const start = Date.parse('2026-05-10T09:00:00Z');
+  const usage = await collector.readUsageBetween({ client: 'codex', ranges: [{ start, end: start + 86400_000 }] });
+  assert.deepEqual(usage, [{
+    accounts: { [codexUsageAccountKey('fixture-account')]: { tokens: 100, costUsd: 2, unpricedTokens: 0 } },
+    unattributedTokens: 0, days: 1, quietDays: 0
+  }]);
+  assert.deepEqual(scans.map(({ clients, timeZone }) => [clients, timeZone]).filter(([, zone]) => zone.startsWith('Etc/')),
+    [['codex', 'Etc/GMT+9']]);
+});
+
+test('a scanner without several windows gives no past usage', async (t) => {
+  const { collector } = harness(t, () => report);
+  await collector.whenIdle();
+  const start = Date.parse('2026-05-10T09:00:00Z');
+  assert.equal(await collector.readUsageBetween({ client: 'codex', ranges: [{ start, end: start + 86400_000 }] }), null);
 });

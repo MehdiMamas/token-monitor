@@ -30,6 +30,9 @@
 .quota-history-bar.is-unknown > i { display: none; }
 .quota-history-axis { display: flex; justify-content: space-between; margin: 5px 0 8px; font-size: .625rem; color: var(--muted); }
 .quota-history-reading { min-height: 1.5em; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quota-history-past { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 9px; }
+.quota-history-past-row { margin-top: 6px; }
+.quota-history-past-used, .quota-history-past-usage { color: var(--muted); font-size: .625rem; line-height: 1.5; overflow-wrap: anywhere; }
 .quota-history-content footer { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 9px; color: var(--muted); font-size: .625rem; line-height: 1.5; }
 .quota-history-content footer div:empty { display: none; }
 .quota-history-content [hidden] { display: none !important; }

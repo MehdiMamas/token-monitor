@@ -237,6 +237,9 @@ function createDeviceRuntime(options = {}, deps = {}) {
     readUsageSince: (request) => active && updatedGeneration === usageGeneration
       ? Promise.resolve(usageRuntime.readUsageSince?.(request) ?? null)
       : Promise.resolve(null),
+    readUsageBetween: (request) => active && updatedGeneration === usageGeneration
+      ? Promise.resolve(usageRuntime.readUsageBetween?.(request) ?? null)
+      : Promise.resolve(null),
     setCodexDotsVisible: (visible) => {
       if (!active) return Promise.resolve(false);
       activeUsageOptions = { ...activeUsageOptions, codexDotsVisible: visible !== false };

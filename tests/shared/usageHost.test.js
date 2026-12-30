@@ -426,6 +426,7 @@ test('round trip through a real worker thread: transform, archive capture and st
   assert.equal(failure[1].message, 'scripted failure');
   await assert.rejects(runtime.refreshClient('nope'), TypeError);
   assert.deepEqual(await runtime.readUsageSince({ client: 'codex' }), { request: { client: 'codex' } });
+  assert.deepEqual(await runtime.readUsageBetween({ client: 'codex' }), [{ client: 'codex' }]);
 
   runtime.stop();
   await runtime.whenIdle();

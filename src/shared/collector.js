@@ -92,7 +92,7 @@ const {
   projectPathFromJsonl,
   sessionMetadataMap
 } = require('./sessionMetadata');
-const { summarizeWindowPeriod } = require('./limits/windowUsage');
+const { summarizeRangePeriod, summarizeWindowPeriod, windowRangePeriod, windowRangeScans } = require('./limits/windowUsage');
 const { kimiWorkSessionsRoots } = require('./providers/kimi/sessionMetadata');
 const { activityBaseline } = require('./usage/activityBaseline');
 const { sessionActivityProvidersFor, refreshSessionActivity } = require('./sessionActivityRegistry');
@@ -4145,32 +4145,57 @@ function startCollector(options) {
   // What one client used from `since` on, counted in `timeZone`, for the limit
   // window line. It borrows the scan lane between ticks and touches no anchor,
   // record or publication. Local sources only: neither WSL nor Dots.
-  async function readUsageSince({ client, timeZone, since } = {}) {
+  function readUsageSince({ client, timeZone, since } = {}) {
+    return borrowScanLane(client, async (input, normalized) => {
+      const json = await (options.runTokscale || runTokscale)({ ...input, flags: ['--since', since], timeZone });
+      const { period } = extractUsageBundleFromTokscale(json, { partitions: false });
+      applyUsageAccounts({ period });
+      return summarizeWindowPeriod(period, normalized);
+    });
+  }
+
+  // The same for finished windows: per range, what each proven account used
+  // inside it. Null when the scanner cannot report several windows at once.
+  function readUsageBetween({ client, ranges = [] } = {}) {
+    return borrowScanLane(client, async (input, normalized) => {
+      const scanWindows = options.runTokscaleWindows || (options.runTokscale ? null : runTokscaleWindows);
+      const periods = {};
+      for (const { timeZone, windows } of windowRangeScans(ranges)) {
+        const reports = await scanWindows?.({ ...input, windows, timeZone });
+        if (!reports) return null;
+        for (const [name, report] of Object.entries(reports)) {
+          periods[name] = extractUsageBundleFromTokscale(report, { partitions: false }).period;
+        }
+      }
+      const used = ranges.map((range) => windowRangePeriod(range, periods));
+      applyUsageAccounts(used);
+      return used.map((period) => summarizeRangePeriod(period, normalized));
+    });
+  }
+
+  function applyUsageAccounts(periods) {
+    applySessionIdentities(periods, options.homeDir || os.homedir(), {
+      ...options.sessionMetadataDeps, deferT3SessionParents: true
+    });
+  }
+
+  async function borrowScanLane(client, scan) {
     const normalized = normalizeClientsCsv(client);
     if (!trackedClients.has(normalized)) return null;
     while (!stopped && (startBarrier || tickInFlight || usageSinceRead)) {
       await (startBarrier || usageSinceRead || new Promise((resolve) => idleWaiters.push(resolve)));
     }
     if (stopped) return null;
-    const read = (async () => {
-      const json = await (options.runTokscale || runTokscale)({
-        clients: normalized,
-        flags: ['--since', since],
-        timeZone,
-        commandTimeoutMs: allTimeScanTimeoutMs(options),
-        signal: runtimeSignal,
-        workspaces: false,
-        offlinePricing: options.offlinePricing,
-        customScanPaths: options.customScanPaths,
-        homeDir: options.homeDir,
-        terminationOptions: options.subprocessTerminationOptions
-      });
-      const { period } = extractUsageBundleFromTokscale(json, { partitions: false });
-      applySessionIdentities({ period }, options.homeDir || os.homedir(), {
-        ...options.sessionMetadataDeps, deferT3SessionParents: true
-      });
-      return summarizeWindowPeriod(period, normalized);
-    })();
+    const read = scan({
+      clients: normalized,
+      commandTimeoutMs: allTimeScanTimeoutMs(options),
+      signal: runtimeSignal,
+      workspaces: false,
+      offlinePricing: options.offlinePricing,
+      customScanPaths: options.customScanPaths,
+      homeDir: options.homeDir,
+      terminationOptions: options.subprocessTerminationOptions
+    }, normalized);
     const settled = read.catch(() => {}).then(() => { usageSinceRead = null; });
     usageSinceRead = settled;
     return read;
@@ -4178,6 +4203,7 @@ function startCollector(options) {
 
   return {
     getDiagnostics,
+    readUsageBetween,
     readUsageSince,
     refreshClient,
     setCodexDotsVisible(visible) {

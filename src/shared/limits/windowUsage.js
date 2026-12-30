@@ -15,6 +15,7 @@
 })(/** @type {any} */ (typeof window !== 'undefined' ? window : globalThis), function createLimitWindowUsageApi() {
   const MINUTE_MS = 60_000;
   const HOUR_MS = 60 * MINUTE_MS;
+  const DAY_MS = 24 * HOUR_MS;
 
   // First whole UTC hour inside the window, or null when there is no figure to
   // show. The part of an hour before it is left out, so the figure can only be
@@ -82,5 +83,94 @@
     return { tokens: usage.tokens, costUsd: usage.costUsd, unpricedTokens: usage.unpricedTokens };
   }
 
-  return { summarizeWindowPeriod, windowUsageFigure, windowUsageKey, windowUsageScan, windowUsageStart };
+  // The whole UTC hours inside a finished window, or null when it has none.
+  /** @param {{ start: number, end: number }} range */
+  function wholeHours({ start, end }) {
+    const from = Math.ceil(start / HOUR_MS) * HOUR_MS;
+    const to = Math.floor(end / HOUR_MS) * HOUR_MS;
+    return from < to ? { from, to } : null;
+  }
+
+  // Full 24-hour stretches from the window's start, to find the ones without
+  // logs. Rounding to whole hours can cost the last one an hour; it still counts.
+  /** @param {{ from: number, to: number }} hours */
+  function wholeDays({ from, to }) {
+    return Array.from({ length: Math.floor((to - from + HOUR_MS) / DAY_MS) }, (_, index) => from + index * DAY_MS);
+  }
+
+  // The scans that cover finished windows, one per hour of the day their ends
+  // fall on. Each end becomes "everything before it": the past no longer
+  // changes, so counts from different scans can be subtracted.
+  /** @param {{ start: number, end: number }[]} ranges */
+  function windowRangeScans(ranges) {
+    /** @type {Map<string, Map<string, { name: string, since: string, until: string }>>} */
+    const zones = new Map();
+    /** @param {string} name @param {number} at @param {boolean} day */
+    const add = (name, at, day) => {
+      const { timeZone, since } = windowUsageScan(at);
+      const before = new Date(Date.parse(since) - DAY_MS).toISOString().slice(0, 10);
+      if (!zones.has(timeZone)) zones.set(timeZone, new Map());
+      zones.get(timeZone)?.set(name, day ? { name, since, until: since } : { name, since: '', until: before });
+    };
+    for (const range of ranges) {
+      const hours = wholeHours(range);
+      if (!hours) continue;
+      add(`before${hours.from}`, hours.from, false);
+      add(`before${hours.to}`, hours.to, false);
+      for (const day of wholeDays(hours)) add(`day${day}`, day, true);
+    }
+    return [...zones].map(([timeZone, windows]) => ({ timeZone, windows: [...windows.values()] }));
+  }
+
+  // One finished window's sessions, holding only what they used inside it, and
+  // how many of its whole days have no logs. `periods` is keyed by scan window.
+  /** @param {{ start: number, end: number }} range @param {Record<string, any>} periods */
+  function windowRangePeriod(range, periods) {
+    const hours = wholeHours(range);
+    const before = hours && periods[`before${hours.from}`];
+    const until = hours && periods[`before${hours.to}`];
+    if (!hours || !before || !until) return null;
+    /** @type {Record<string, any>} */
+    const sessions = {};
+    for (const [key, session] of Object.entries(until.sessions || {})) {
+      const earlier = before.sessions?.[key];
+      /** @param {string} field */
+      const inside = (field) => Math.max(0, (Number(session[field]) || 0) - (Number(earlier?.[field]) || 0));
+      const totalTokens = inside('totalTokens');
+      if (totalTokens > 0) sessions[key] = { ...session, totalTokens, costUsd: inside('costUsd'), unpricedTokens: inside('unpricedTokens') };
+    }
+    const days = wholeDays(hours);
+    return {
+      sessions,
+      totalTokens: Math.max(0, (Number(until.totalTokens) || 0) - (Number(before.totalTokens) || 0)),
+      days: days.length,
+      quietDays: days.filter((day) => !(Number(periods[`day${day}`]?.totalTokens) > 0)).length
+    };
+  }
+
+  // The same, reduced to numbers per proven account. Tokens without one stay
+  // apart, because they can be anybody's.
+  /** @param {any} period @param {string} client */
+  function summarizeRangePeriod(period, client) {
+    if (!period) return null;
+    /** @type {Record<string, { tokens: number, costUsd: number, unpricedTokens: number }>} */
+    const accounts = {};
+    let proven = 0;
+    for (const session of Object.values(period.sessions)) {
+      if (session.client !== client || !session.accountKey || session.accountKey === 'mixed') continue;
+      const account = accounts[session.accountKey] ||= { tokens: 0, costUsd: 0, unpricedTokens: 0 };
+      account.tokens += session.totalTokens;
+      account.costUsd += session.costUsd;
+      account.unpricedTokens += session.unpricedTokens;
+      proven += session.totalTokens;
+    }
+    return { accounts, unattributedTokens: Math.max(0, period.totalTokens - proven), days: period.days, quietDays: period.quietDays };
+  }
+
+  /** @param {any} usage @param {string} usageAccountKey */
+  function accountRangeUsage({ accounts, ...usage }, usageAccountKey) {
+    return { tokens: 0, costUsd: 0, unpricedTokens: 0, ...accounts[usageAccountKey], ...usage };
+  }
+
+  return { accountRangeUsage, summarizeRangePeriod, windowRangePeriod, windowRangeScans, summarizeWindowPeriod, windowUsageFigure, windowUsageKey, windowUsageScan, windowUsageStart };
 });

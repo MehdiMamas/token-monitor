@@ -19,6 +19,7 @@
       <div class="quota-history-axis"><span data-history-part="first"></span><span data-history-part="last"></span></div>
       <div data-history-part="reading" class="quota-history-reading" role="status" aria-describedby="quota-history-notice"></div>
       </section>
+      <section data-history-part="past" class="quota-history-past" hidden><h2 data-history-part="past-heading"></h2><div data-history-part="past-list" role="list"></div></section>
       <footer><div data-history-part="error" role="status" hidden></div><div data-history-part="reset" class="quota-history-reset"></div><div data-history-part="unallocated"></div><div id="quota-history-notice" data-history-part="notice" class="quota-history-description"></div></footer>
     `;
     const parts = new Map([...element.querySelectorAll('[data-history-part]')].map(node => [node.dataset.historyPart, node]));
@@ -31,6 +32,7 @@
       $('quota').remove();
       $('balance').remove();
       $('reset').remove();
+      $('past').remove();
     }
     const model = window.TokenMonitorLimitsHistoryModel;
     const i18n = window.TokenMonitorI18n;
@@ -147,6 +149,47 @@
       $('unallocated').textContent = result.unallocated > 0 ? t('unallocated', { amount: amount(result.unallocated, entry) }) : '';
     }
 
+    // What this computer used in a finished window, and what that leaves out.
+    function pastUsage(usage) {
+      if (!usage) return '';
+      if (usage.state !== 'known') return t(usage.state === 'pending' ? 'pastPending' : 'pastUnknown');
+      return [
+        usage.tokens ? t('pastUsage', { tokens: usage.tokens, cost: usage.cost }) : t('pastNone'),
+        ...(usage.unattributed ? [t('pastUnattributed', { tokens: usage.unattributed })] : []),
+        ...(usage.quietDays > 0 ? [t('pastQuiet', { count: usage.quietDays, total: usage.days })] : [])
+      ].join(' · ');
+    }
+
+    // Real start and end instead of "week": an early reset shortens a window.
+    function drawPast(entry) {
+      $('past').hidden = !entry.past;
+      if (!entry.past) return;
+      const format = { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+      $('past-heading').textContent = t('past');
+      $('past-list').replaceChildren();
+      function line(className, text) {
+        const node = document.createElement('div');
+        node.className = className;
+        node.textContent = text;
+        return node;
+      }
+      if (!entry.past.length) $('past-list').append(line('quota-history-past-usage', t('pastEmpty')));
+      for (const window of entry.past) {
+        const row = document.createElement('div');
+        row.className = 'quota-history-past-row';
+        row.setAttribute('role', 'listitem');
+        row.append(line('quota-history-past-dates', `${date(window.start, format)} – ${date(window.end, format)}`));
+        // Use after the last reading before the reset was never seen.
+        const complete = window.end - window.seenUntil <= 3600_000;
+        const used = t(complete ? 'pastUsed' : 'pastUsedAtLeast', { percent: `${number(window.usedPercent)}%` });
+        const early = window.early ? ` · ${t(window.approximate ? 'pastEarlyAbout' : 'pastEarly')}` : '';
+        row.append(line('quota-history-past-used', `${used}${early}`));
+        const usage = pastUsage(window.usage);
+        if (usage) row.append(line('quota-history-past-usage', usage));
+        $('past-list').append(row);
+      }
+    }
+
     function render() {
       if (!payload) return;
       const entry = current();
@@ -202,6 +245,7 @@
       $('error').hidden = payload.persistent !== false;
       $('error').textContent = t('persistenceError');
       drawDistribution(entry);
+      drawPast(entry);
       drawTrend();
     }
 

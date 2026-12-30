@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { sameCycle, hourStart, dayKey, trendBounds, observationPoints, distribution } = require('../renderer/limits/historyModel');
+const { pastWindows } = require('./pastWindows');
 
 // Independent flags: an ordinary interruption must still break the visible
 // curve even when the same interval also lost its allowance.
@@ -12,6 +13,10 @@ const BREAK_INTERRUPTED = 1;
 const BREAK_ALLOWANCE_MISSING = 2;
 // Providers round used percentages; observers can disagree by under a point.
 const JITTER_PP = 1;
+// Only these windows are known to run from a start to a reset; a sliding quota's
+// reset moves with every reading. A list of past five-hour sessions says little.
+const PAST_WINDOW_PROVIDERS = new Set(['codex', 'claude']);
+const PAST_WINDOW_MIN_MS = 86400_000;
 
 function retentionStart(now, days) {
   const date = new Date(now);
@@ -534,6 +539,14 @@ function createHistoryDatabase(filePath, { onError = () => {} } = {}) {
     }
     return observationPoints(runs);
   }
+  function past(entry, now) {
+    if (!PAST_WINDOW_PROVIDERS.has(entry.provider)) return null;
+    // The length is known even while the current reading carries no reset.
+    const { start, end, cycle } = trendBounds({ ...entry.window, resetsAt: new Date(now).toISOString() }, now, entry.provider);
+    if (!cycle || end - start < PAST_WINDOW_MIN_MS) return null;
+    const runs = sql("SELECT at, until, value, reset FROM runs WHERE stream = ? AND unit = 'pp' ORDER BY at").all(entry.id);
+    return pastWindows(runs, end - start, now);
+  }
   function query(windows, range, now, mappings = []) {
     try { adopt(mappings, now); }
     catch { /* The adoption transaction reports the error; retain readable shared history. */ }
@@ -561,7 +574,8 @@ function createHistoryDatabase(filePath, { onError = () => {} } = {}) {
         }
       }
       const { start: trendStart } = trendBounds(entry.window, now, entry.provider);
-      return { key: entry.key, window: entry.window, ...(entry.unit ? { unit: entry.unit, balance: entry.balance } : {}), points: points(entry.id, Math.max(detailSince, trendStart), now),
+      const finished = past(entry, now);
+      return { key: entry.key, window: entry.window, ...(finished ? { past: finished } : {}), ...(entry.unit ? { unit: entry.unit, balance: entry.balance } : {}), points: points(entry.id, Math.max(detailSince, trendStart), now),
         distribution: result, summaryOnly: new Date(`${range.day}T00:00:00`).getTime() < detailSince };
     }) };
   }

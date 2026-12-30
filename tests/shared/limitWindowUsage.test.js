@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
-  summarizeWindowPeriod, windowUsageFigure, windowUsageScan, windowUsageStart
+  accountRangeUsage, summarizeRangePeriod, summarizeWindowPeriod, windowRangePeriod, windowRangeScans,
+  windowUsageFigure, windowUsageScan, windowUsageStart
 } = require('../../src/shared/limits/windowUsage');
 
 const HOUR = 3_600_000;
@@ -79,4 +80,45 @@ test('usage is a figure only when every session belongs to the row account', () 
 test('unpriced tokens travel with the cost', () => {
   const usage = summarizeWindowPeriod(period([session('1', 10, 'a')], { unpricedTokens: 4 }), 'codex');
   assert.equal(windowUsageFigure(usage, 'a').unpricedTokens, 4);
+});
+
+test('finished windows are scanned once per hour of the day their ends fall on', () => {
+  const at = (value) => Date.parse(value);
+  const [first, second] = [
+    { start: at('2026-05-01T09:00:00Z'), end: at('2026-05-03T09:00:00Z') },
+    { start: at('2026-05-03T09:00:00Z'), end: at('2026-05-04T20:30:00Z') }
+  ];
+  const scans = windowRangeScans([first, second]);
+  assert.deepEqual(scans.map(({ timeZone, windows }) => [timeZone, windows.map(({ since, until }) => `${since}:${until}`)]), [
+    ['Etc/GMT+9', [':2026-04-30', ':2026-05-02', '2026-05-01:2026-05-01', '2026-05-02:2026-05-02', '2026-05-03:2026-05-03']],
+    ['Etc/GMT-4', [':2026-05-04']]
+  ]);
+  assert.deepEqual(windowRangeScans([{ start: at('2026-05-01T09:10:00Z'), end: at('2026-05-01T09:50:00Z') }]), []);
+});
+
+test('a finished window keeps what each account used between its two ends', () => {
+  const start = Date.parse('2026-05-01T09:00:00Z');
+  const DAY = 86400_000;
+  const session = (totalTokens, costUsd, accountKey) => ({ client: 'codex', totalTokens, costUsd, accountKey });
+  const periods = {
+    [`before${start}`]: { totalTokens: 100, sessions: { a: session(100, 1, 'use-a') } },
+    [`before${start + 2 * DAY}`]: { totalTokens: 190, sessions: {
+      a: session(150, 1.5, 'use-a'), b: session(20, 2, 'use-b'), c: session(15, 1)
+    } },
+    [`day${start}`]: { totalTokens: 90 },
+    [`day${start + DAY}`]: { totalTokens: 0 }
+  };
+  const usage = summarizeRangePeriod(windowRangePeriod({ start, end: start + 2 * DAY }, periods), 'codex');
+  assert.deepEqual(usage, {
+    accounts: {
+      'use-a': { tokens: 50, costUsd: 0.5, unpricedTokens: 0 },
+      'use-b': { tokens: 20, costUsd: 2, unpricedTokens: 0 }
+    },
+    unattributedTokens: 20, days: 2, quietDays: 1
+  });
+  assert.equal(accountRangeUsage(usage, 'use-c').tokens, 0);
+  const partial = { start: start - HOUR / 2, end: start - HOUR / 2 + 7 * DAY };
+  const daySlices = windowRangeScans([partial]).flatMap(({ windows }) => windows).filter(({ name }) => name.startsWith('day'));
+  assert.equal(daySlices.length, 7, 'a week that resets between hours still has seven days');
+  assert.equal(windowRangePeriod({ start, end: start + 3 * DAY }, periods), null, 'a missing scan is unknown, not zero');
 });

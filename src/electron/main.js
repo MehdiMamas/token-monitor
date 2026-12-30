@@ -50,6 +50,7 @@ const { createLimitsHistoryStore } = require('./limits/historyStore');
 const { historyRowKey } = require('./limits/historyIdentity');
 const { createLimitsHistoryController } = require('./limits/historyController');
 const { createWindowUsageReader } = require('./limits/windowUsageReader');
+const { createPastWindowUsage } = require('./limits/pastWindowUsage');
 const { LIMIT_PROVIDER_CATALOG: historyProviderCatalog } = require('../shared/limits/providers');
 const { isLimitWindowHidden: historyWindowHidden } = require('../shared/limits/usageItems');
 const { maskEmailAddress: historyMaskEmail, withAccountDisplayNames } = require('./renderer/accountIdentity');
@@ -271,7 +272,9 @@ const { stepfunToken } = require('../shared/providers/stepfun/limits');
 
 const subscriptionDisplay = require('../shared/subscriptionDisplay');
 const { connectDesktopSubscriptions } = require('./subscriptions/desktop.mts');
-const { CURRENCY_CODES, normalizeCurrency, resolveEffectiveRates, configureRates } = require('../shared/currency');
+const { CURRENCY_CODES, normalizeCurrency, resolveEffectiveRates, configureRates, formatCurrencyFromUsd } = require('../shared/currency');
+const compactTokensApi = require('../shared/compactTokens');
+const { compactUsageCostLabel } = require('./renderer/usageAttributionRows');
 const { fetchRates, isCacheStale } = require('../shared/exchangeRates');
 const {
   captureArchivedClientUsage,
@@ -2532,6 +2535,7 @@ async function limitsHistoryPayload(key, { dock = false } = {}) {
   const provider = stats?.limits?.providers?.find(row => historyRowKey(row) === key);
   if (!provider) return null;
   const history = await getLimitsHistoryStore().query(scope, provider);
+  await addPastWindowUsage(history.windows, provider, dock);
   // Activity-only publications retain the quota snapshot and do not invalidate this read.
   if (generation !== hubModeGeneration || scope !== currentHubStatsIdentity()) return null;
   // A newer quota publication will trigger its own history refresh. Keep the
@@ -2570,6 +2574,27 @@ async function limitsHistoryPayload(key, { dock = false } = {}) {
       systemReducedMotion: systemPreferences.getAnimationSettings?.().prefersReducedMotion === true,
     }
   };
+}
+
+// Only the full card lists past windows. A quota for one model or an extra pool
+// has no usage of its own to show: the scan counts the whole account.
+async function addPastWindowUsage(windows, provider, dock) {
+  for (const entry of windows) {
+    if (dock) delete entry.past;
+    if (!entry.past?.length || entry.window.additional === true
+      || (provider.provider === 'claude' && entry.window.label)) continue;
+    const usage = await pastWindowUsage.read(provider.provider, provider.accountKey, entry.past);
+    entry.past.forEach((window, index) => {
+      const { tokens, costUsd, unpricedTokens, unattributedTokens, ...rest } = usage[index];
+      const compact = (value) => compactTokensApi.formatCompactTokens(value, settings?.compactTokenUnits, trayMenuLocale());
+      window.usage = rest.state !== 'known' ? rest : {
+        ...rest,
+        tokens: tokens > 0 ? compact(tokens) : '',
+        cost: compactUsageCostLabel(costUsd, unpricedTokens, (cost) => formatCurrencyFromUsd(cost, normalizeCurrency(settings?.currency))),
+        unattributed: unattributedTokens > 0 ? compact(unattributedTokens) : ''
+      };
+    });
+  }
 }
 
 function getLimitsHistoryController() {
@@ -3315,22 +3340,28 @@ function activateDeviceRuntime(runtime, usageOptions) {
 
 // Limit rows join to this device's own scan only, and the answer goes to the
 // renderer alone: it never enters a device record, an export or a sync upload.
+function limitWindowUsageContext() {
+  const { allTime } = lastCollectedDevice || {};
+  if (settings?.limitsEnabled === false || !allTime || !deviceRuntimeHandle?.hasCurrentUsage()) return null;
+  return {
+    // Claude transcripts name both ids its limits key hashes, so that key is
+    // the usage key. A Codex log names the workspace only and needs a join.
+    usageAccountKey: (provider, accountKey) => provider === 'codex'
+      ? codexAccountService().codexUsageAccountKeyForLimits(accountKey)
+      : provider === 'claude' ? accountKey : '',
+    hasUsage: (provider, usageAccountKey) => Object.values(allTime.sessions || {})
+      .some((session) => session.client === provider && session.accountKey === usageAccountKey),
+    revision: (provider) => JSON.stringify([allTime.clients?.[provider], allTime.clientCosts?.[provider]])
+  };
+}
 const limitWindowUsageReader = createWindowUsageReader({
-  context() {
-    const { allTime } = lastCollectedDevice || {};
-    if (settings?.limitsEnabled === false || !allTime || !deviceRuntimeHandle?.hasCurrentUsage()) return null;
-    return {
-      // Claude transcripts name both ids its limits key hashes, so that key is
-      // the usage key. A Codex log names the workspace only and needs a join.
-      usageAccountKey: (provider, accountKey) => provider === 'codex'
-        ? codexAccountService().codexUsageAccountKeyForLimits(accountKey)
-        : provider === 'claude' ? accountKey : '',
-      hasUsage: (provider, usageAccountKey) => Object.values(allTime.sessions || {})
-        .some((session) => session.client === provider && session.accountKey === usageAccountKey),
-      revision: (provider) => JSON.stringify([allTime.clients?.[provider], allTime.clientCosts?.[provider]])
-    };
-  },
+  context: limitWindowUsageContext,
   readUsage: (request) => deviceRuntimeHandle?.readUsageSince(request) ?? Promise.resolve(null)
+});
+const pastWindowUsage = createPastWindowUsage({
+  context: limitWindowUsageContext,
+  readUsage: (request) => deviceRuntimeHandle?.readUsageBetween(request) ?? Promise.resolve(null),
+  onChange: () => limitsHistoryController?.refresh()
 });
 
 async function stopIcloudRuntime() {

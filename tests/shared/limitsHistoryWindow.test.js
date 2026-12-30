@@ -113,6 +113,7 @@ function historyViewFixture(rememberWindow) {
   const buttons = () => parts.get('windows').children;
   return {
     update: view.update,
+    part: name => parts.get(name),
     selected: () => buttons().find(button => button.attributes['aria-pressed'] === 'true').dataset.historyWindow,
     click: key => buttons().find(button => button.dataset.historyWindow === key).listeners.click()
   };
@@ -153,6 +154,31 @@ test('an explicit fallback click is remembered and accounts without Weekly use t
   assert.equal(view.selected(), weeklyKey, 'another account follows the explicit preference');
   view.update({ ...account, key: 'c', windows: [sessionEntry] });
   assert.equal(view.selected(), 'session');
+});
+
+test('past windows show their real dates, use, tokens and what is missing', () => {
+  const view = historyViewFixture();
+  const start = Date.parse('2026-05-01T09:00:00Z');
+  const DAY = 86400_000;
+  const window = { start, end: start + 3 * DAY, usedPercent: 60, seenUntil: start + 3 * DAY, early: true, approximate: false };
+  const usage = { state: 'known', tokens: '45M', cost: '$30.00', unattributed: '2M', days: 3, quietDays: 1 };
+  const show = past => {
+    view.update({ provider: 'codex', key: 'a', locale: 'en', windows: [{ ...weeklyEntry, past }] });
+    return Array.from(view.part('past-list').children, row => Array.from(row.children, line => line.textContent).slice(1));
+  };
+  assert.deepEqual(show([{ ...window, usage }, { ...window, early: false, seenUntil: start, usage: { state: 'pending' } },
+    { ...window, approximate: true, usage: { state: 'unknown' } }, { ...window, usage: { ...usage, tokens: '', unattributed: '', quietDays: 0 } }, window]), [
+    ['60% used · reset early', 'At least 45M tokens · $30.00, this computer · 2M more without a known account · no logs on 1 of 3 days'],
+    ['At least 60% used', 'Counting tokens…'],
+    ['60% used · reset early, time approximate', 'Tokens unknown'],
+    ['60% used · reset early', 'No tokens on this computer'],
+    ['60% used · reset early']
+  ]);
+  show([]);
+  assert.equal(view.part('past-list').children[0].textContent, 'Fills in after this quota’s next reset.');
+  assert.equal(view.part('past').hidden, false);
+  show(undefined);
+  assert.equal(view.part('past').hidden, true, 'quotas without a past list show no section');
 });
 
 test('the controller only accepts the choice from its own card window', () => {
